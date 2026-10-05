@@ -13,6 +13,7 @@ class BillProduct extends Model
     protected $fillable = [
         'bill_id',
         'category',
+        'sub_category',
         'product_name',
         'size_name',
         'rate',
@@ -39,6 +40,24 @@ class BillProduct extends Model
         return Product::categoryLabel($this->category);
     }
 
+    public function subCategoryName(): ?string
+    {
+        return Product::subCategoryLabel($this->sub_category);
+    }
+
+    /**
+     * Bill lines are no longer tied to a catalog product name, so a bill
+     * product is identified by its category, sub category and size.
+     */
+    public function label(): string
+    {
+        return collect([
+            $this->categoryName(),
+            $this->subCategoryName(),
+            $this->size_name,
+        ])->filter()->implode(' / ') ?: __('Uncategorized');
+    }
+
     /**
      * SQL that resolves a product attribute, falling back to the product
      * catalog when the bill line was saved without it.
@@ -60,5 +79,10 @@ class BillProduct extends Model
     public static function resolvedCategorySql(): string
     {
         return 'COALESCE(bill_products.category, ' . static::attributeSql('category') . ')';
+    }
+
+    public static function resolvedSubCategorySql(): string
+    {
+        return 'COALESCE(bill_products.sub_category, ' . static::attributeSql('sub_category') . ')';
     }
 }

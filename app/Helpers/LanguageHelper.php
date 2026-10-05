@@ -38,6 +38,16 @@ class LanguageHelper
         return self::convertDigits($formatted, $locale);
     }
 
+    public static function formatQuantity(float $number, string $locale = null): string
+    {
+        $locale = $locale ?? app()->getLocale();
+
+        // Trim trailing zeros so whole numbers read as "25" and half sizes as "0.5".
+        $formatted = rtrim(rtrim(number_format($number, 2, '.', ''), '0'), '.');
+
+        return self::convertDigits($formatted === '' ? '0' : $formatted, $locale);
+    }
+
     public static function formatDate($date, string $format = 'M d, Y', string $locale = null): string
     {
         if (!$date) return '';

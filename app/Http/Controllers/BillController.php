@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class BillController extends Controller
@@ -337,9 +338,10 @@ class BillController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $bill->load(['customer', 'user', 'editor', 'billProducts', 'payments.checkEncashments', 'dues.duePayments.user']);
+        $bill->load(['customer', 'user', 'editor', 'billProducts', 'billReturn', 'payments.checkEncashments', 'dues.duePayments.user']);
 
-        $products = Product::where('is_active', true)->orderBy('category')->orderBy('name')->get(['id', 'category', 'name', 'size', 'rate', 'unit']);
+        // Only used to suggest sizes already in use on the bill items table.
+        $products = Product::orderBy('size')->get(['size']);
 
         return view('bills.show', compact('bill', 'products'));
     }
@@ -350,29 +352,63 @@ class BillController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $productsInput = array_values(array_filter($request->input('products', []), function ($product) {
-            return is_array($product) && isset($product['product_name']) && trim((string) $product['product_name']) !== '';
-        }));
+        $categoryKeys = array_keys(Product::categories());
+        $subCategoryKeys = array_keys(Product::subCategories());
+
+        // A row counts as an item once it carries a quantity. Blank dropdown
+        // values are normalised to null so they pass the "nullable" rule,
+        // while non-blank values are left alone for the whitelist to check.
+        $productsInput = array_values(array_filter(array_map(function ($product) {
+            if (!is_array($product)) {
+                return null;
+            }
+
+            $product['category'] = $this->normalizeOption($product['category'] ?? null);
+            $product['sub_category'] = $this->normalizeOption($product['sub_category'] ?? null);
+            $product['size_name'] = trim((string) ($product['size_name'] ?? ''));
+            $product['product_name'] = trim((string) ($product['product_name'] ?? ''));
+
+            $quantity = trim((string) ($product['quantity'] ?? ''));
+
+            return $quantity === '' ? null : $product;
+        }, $request->input('products', []))));
+
+        $returnInput = [
+            'amount' => round((float) $request->input('return_amount', 0), 2),
+            'note' => $this->normalizeOption($request->input('return_note')),
+        ];
 
         $request->merge(['products' => $productsInput]);
 
         $request->validate([
             'products' => 'nullable|array',
-            'products.*.product_name' => 'required|string|max:255',
-            'products.*.category' => 'nullable|string|max:50',
+            'products.*.category' => ['nullable', 'string', 'max:50', Rule::in($categoryKeys)],
+            'products.*.sub_category' => ['nullable', 'string', 'max:50', Rule::in($subCategoryKeys)],
             'products.*.size_name' => 'nullable|string|max:100',
             'products.*.rate' => 'required|numeric|min:0',
             'products.*.quantity' => 'required|numeric|min:0',
+            'return_amount' => 'nullable|numeric|min:0|max:99999999',
+            'return_note' => 'nullable|string|max:255',
+        ], [
+            'products.*.category.in' => 'The selected category is invalid.',
+            'products.*.sub_category.in' => 'The selected sub category is invalid.',
         ]);
 
+        // The returned value is taken off the item total, so the net is what
+        // has to line up with the bill amount.
         if (!empty($productsInput)) {
-            $productsTotal = 0;
+            $itemsTotal = 0;
             foreach ($productsInput as $productData) {
-                $productsTotal += round(((float) $productData['rate']) * ((float) $productData['quantity']), 2);
+                $itemsTotal += round(((float) $productData['rate']) * ((float) $productData['quantity']), 2);
             }
-            if (abs($productsTotal - (float) $bill->bill_amount) > 0.005) {
+
+            $netTotal = round($itemsTotal - $returnInput['amount'], 2);
+
+            if (abs($netTotal - (float) $bill->bill_amount) > 0.005) {
                 return back()->withInput()->withErrors([
-                    'products' => 'Product total (' . number_format($productsTotal, 2) . ') does not match the bill amount (' . number_format($bill->bill_amount, 2) . ').',
+                    'products' => $returnInput['amount'] > 0
+                        ? 'Product total (' . number_format($itemsTotal, 2) . ') minus return (' . number_format($returnInput['amount'], 2) . ') is ' . number_format($netTotal, 2) . ', which does not match the bill amount (' . number_format($bill->bill_amount, 2) . ').'
+                        : 'Product total (' . number_format($itemsTotal, 2) . ') does not match the bill amount (' . number_format($bill->bill_amount, 2) . ').',
                 ]);
             }
         }
@@ -380,40 +416,26 @@ class BillController extends Controller
         try {
             DB::beginTransaction();
 
-            $catalogItems = $this->catalogItemsFor(array_column($productsInput, 'product_name'));
-
             $bill->billProducts()->delete();
             foreach ($productsInput as $productData) {
-                $name = trim((string) $productData['product_name']);
-                $size = trim((string) ($productData['size_name'] ?? ''));
-                $category = trim((string) ($productData['category'] ?? ''));
-
-                $catalogItem = $category !== ''
-                    ? ($catalogItems[$this->catalogKey($name, $size, $category)]
-                        ?? $catalogItems[$this->catalogKey($name, '', $category)]
-                        ?? null)
-                    : null;
-
-                $catalogItem = $catalogItem
-                    ?? $catalogItems[$this->catalogKey($name, $size)]
-                    ?? $catalogItems[$this->catalogKey($name, '')]
-                    ?? null;
-
-                if ($category === '') {
-                    $category = (string) ($catalogItem['category'] ?? '');
-                }
-                if ($size === '') {
-                    $size = (string) ($catalogItem['size'] ?? '');
-                }
-
                 $bill->billProducts()->create([
-                    'category' => $category !== '' ? $category : null,
-                    'product_name' => $name,
-                    'size_name' => $size !== '' ? $size : null,
+                    'category' => $productData['category'],
+                    'sub_category' => $productData['sub_category'],
+                    'size_name' => $productData['size_name'] !== '' ? $productData['size_name'] : null,
                     'rate' => (float) $productData['rate'],
                     'quantity' => (float) $productData['quantity'],
                     'price' => round(((float) $productData['rate']) * ((float) $productData['quantity']), 2),
                 ]);
+            }
+
+            // An empty amount clears the return entirely rather than storing a zero row.
+            if ($returnInput['amount'] > 0) {
+                $bill->billReturn()->updateOrCreate(
+                    ['bill_id' => $bill->id],
+                    $returnInput + ['created_by' => Auth::id()],
+                );
+            } else {
+                $bill->billReturn()->delete();
             }
 
             DB::commit();
@@ -426,44 +448,15 @@ class BillController extends Controller
         }
     }
 
-    private function catalogKey(string $name, string $size, ?string $category = null): string
+    /**
+     * Trim a dropdown value and reduce a blank one to null, so validation
+     * only sees null or a real choice.
+     */
+    private function normalizeOption($value): ?string
     {
-        $key = mb_strtolower($name) . '||' . mb_strtolower($size);
+        $value = trim((string) $value);
 
-        return $category === null ? $key : $key . '||' . mb_strtolower($category);
-    }
-
-    private function catalogItemsFor(array $names): array
-    {
-        $names = array_values(array_unique(array_filter(array_map('trim', $names), function ($name) {
-            return $name !== '';
-        })));
-
-        if (empty($names)) {
-            return [];
-        }
-
-        $items = [];
-        foreach (Product::whereIn('name', $names)->orderBy('id')->get(['category', 'name', 'size']) as $product) {
-            $size = (string) $product->size;
-            $item = [
-                'category' => $product->category,
-                'size' => $product->size,
-            ];
-
-            foreach ([$this->catalogKey($product->name, $size), $this->catalogKey($product->name, '')] as $key) {
-                if (!isset($items[$key]) || ($items[$key]['size'] === null && $product->size !== null)) {
-                    $items[$key] = $item;
-                }
-            }
-
-            if (($product->category ?? '') !== '') {
-                $items[$this->catalogKey($product->name, $size, $product->category)] = $item;
-                $items[$this->catalogKey($product->name, '', $product->category)] = $items[$this->catalogKey($product->name, $size, $product->category)];
-            }
-        }
-
-        return $items;
+        return $value === '' ? null : $value;
     }
 
     public function edit(Bill $bill): View

@@ -24,6 +24,9 @@
             <a href="{{ route('products.index') }}" class="btn btn-outline-primary active">
                 <i class="bi bi-graph-up"></i> {{ __('Sales Reports') }}
             </a>
+            <a href="{{ route('products.returns') }}" class="btn btn-outline-danger">
+                <i class="bi bi-arrow-counterclockwise"></i> {{ __('Returns') }}
+            </a>
         </div>
     </div>
 </div>
@@ -32,16 +35,33 @@
     <div class="card-header bg-white py-3">
         <form method="GET" class="row g-3 align-items-end">
             <input type="hidden" name="period" value="{{ $period }}">
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label mb-1">{{ __('Category') }}</label>
-                <select name="category" class="form-select form-select-sm">
-                    <option value="">{{ __('All Categories') }}</option>
-                    @foreach(\App\Models\Product::categories() as $key => $label)
-                    <option value="{{ $key }}" {{ $category === $key ? 'selected' : '' }}>{{ __($label) }}</option>
-                    @endforeach
-                </select>
+                <div class="input-group input-group-sm">
+                    <select name="category" class="form-select" data-group-select="category">
+                        <option value="">{{ __('All Categories') }}</option>
+                        @foreach(\App\Models\Product::categories() as $key => $label)
+                        <option value="{{ $key }}" {{ $category === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary" data-add-group="category"
+                            title="{{ __('Add Category') }}"><i class="bi bi-plus"></i></button>
+                </div>
             </div>
-            <div class="col-md-9 d-flex gap-2">
+            <div class="col-md-2">
+                <label class="form-label mb-1">{{ __('Sub Category') }}</label>
+                <div class="input-group input-group-sm">
+                    <select name="sub_category" class="form-select" data-group-select="subcategory">
+                        <option value="">{{ __('All Sub Categories') }}</option>
+                        @foreach(\App\Models\Product::subCategories() as $key => $label)
+                        <option value="{{ $key }}" {{ $subCategory === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary" data-add-group="subcategory"
+                            title="{{ __('Add Sub Category') }}"><i class="bi bi-plus"></i></button>
+                </div>
+            </div>
+            <div class="col-md-8 d-flex gap-2">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel"></i> {{ __('Filter') }}</button>
                 <a href="{{ route('products.index', ['period' => $period]) }}" class="btn btn-sm btn-outline-secondary">{{ __('Clear') }}</a>
             </div>
@@ -66,7 +86,7 @@
                     $currentPeriod = $period ?? 'all';
                     @endphp
                     @foreach($periods as $key => $label)
-                    <a href="{{ route('products.index', array_filter(['category' => $category, 'period' => $key])) }}"
+                    <a href="{{ route('products.index', array_filter(['category' => $category, 'sub_category' => $subCategory, 'period' => $key])) }}"
                        class="btn btn-outline-primary {{ $currentPeriod == $key ? 'active' : '' }}">{{ $label }}</a>
                     @endforeach
                 </div>
@@ -76,8 +96,8 @@
                     <thead class="table-light">
                         <tr>
                             <th style="width: 8%;">#</th>
-                            <th>{{ __('Product') }}</th>
                             <th>{{ __('Category') }}</th>
+                            <th>{{ __('Sub Category') }}</th>
                             <th>{{ __('Size') }}</th>
                             <th class="text-end">{{ __('Quantity') }}</th>
                             <th class="text-end">{{ __('Amount') }}</th>
@@ -93,14 +113,14 @@
                                 {{ $index + 1 }}
                                 @endif
                             </td>
-                            <td class="fw-semibold">{{ $tp->product_name }}</td>
-                            <td>{{ __(\App\Models\Product::categoryLabel($tp->category) ?? '—') }}</td>
+                            <td class="fw-semibold">{{ __(\App\Models\Product::categoryLabel($tp->category) ?? '—') }}</td>
+                            <td>{{ __(\App\Models\Product::subCategoryLabel($tp->sub_category) ?? '—') }}</td>
                             <td>{{ $tp->size_name ?? '—' }}</td>
                             <td class="text-end">{{ format_number($tp->total_qty, 2) }}</td>
                             <td class="text-end">{{ format_currency($tp->total_amount) }}</td>
                         </tr>
                         @empty
-                        <tr><td colspan="7" class="text-center py-3">{{ __('No products sold yet') }}</td></tr>
+                        <tr><td colspan="6" class="text-center py-3">{{ __('No products sold yet') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -150,7 +170,7 @@
             <thead class="table-light">
                 <tr>
                     <th>{{ __('Category') }}</th>
-                    <th class="text-end">{{ __('Products') }}</th>
+                    <th class="text-end">{{ __('Items') }}</th>
                     <th class="text-end">{{ __('Quantity') }}</th>
                     <th class="text-end">{{ __('Amount') }}</th>
                     <th class="text-end">{{ __('Bills') }}</th>
@@ -160,7 +180,7 @@
                 @forelse($categoryWise as $cw)
                 <tr>
                     <td class="fw-semibold">{{ __(\App\Models\Product::categoryLabel($cw->category) ?? 'Uncategorized') }}</td>
-                    <td class="text-end">{{ $cw->product_count }}</td>
+                    <td class="text-end">{{ $cw->item_count }}</td>
                     <td class="text-end">{{ format_number($cw->total_qty, 2) }}</td>
                     <td class="text-end">{{ format_currency($cw->total_amount) }}</td>
                     <td class="text-end">{{ $cw->bill_count }}</td>
@@ -182,4 +202,6 @@
         </table>
     </div>
 </div>
+
+@include('partials.category-quick-add')
 @endsection

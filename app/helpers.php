@@ -23,6 +23,13 @@ if (!function_exists('format_date')) {
     }
 }
 
+if (!function_exists('format_qty')) {
+    function format_qty($number): string
+    {
+        return LanguageHelper::formatQuantity((float) $number);
+    }
+}
+
 if (!function_exists('format_date_full')) {
     function format_date_full($date): string
     {

@@ -29,6 +29,9 @@
             <a href="{{ route('products.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-graph-up"></i> {{ __('Sales Reports') }}
             </a>
+            <a href="{{ route('products.returns') }}" class="btn btn-outline-danger">
+                <i class="bi bi-arrow-counterclockwise"></i> {{ __('Returns') }}
+            </a>
         </div>
     </div>
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newProductModal">
@@ -45,12 +48,28 @@
                        value="{{ request('search') }}">
             </div>
             <div class="col-md-2">
-                <select name="category" class="form-select">
-                    <option value="">{{ __('All Categories') }}</option>
-                    @foreach(\App\Models\Product::categories() as $key => $label)
-                    <option value="{{ $key }}" {{ request('category') === $key ? 'selected' : '' }}>{{ __($label) }}</option>
-                    @endforeach
-                </select>
+                <div class="input-group input-group-sm">
+                    <select name="category" class="form-select" data-group-select="category">
+                        <option value="">{{ __('All Categories') }}</option>
+                        @foreach(\App\Models\Product::categories() as $key => $label)
+                        <option value="{{ $key }}" {{ request('category') === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary" data-add-group="category"
+                            title="{{ __('Add Category') }}"><i class="bi bi-plus"></i></button>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="input-group input-group-sm">
+                    <select name="sub_category" class="form-select" data-group-select="subcategory">
+                        <option value="">{{ __('All Sub Categories') }}</option>
+                        @foreach(\App\Models\Product::subCategories() as $key => $label)
+                        <option value="{{ $key }}" {{ request('sub_category') === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary" data-add-group="subcategory"
+                            title="{{ __('Add Sub Category') }}"><i class="bi bi-plus"></i></button>
+                </div>
             </div>
             <div class="col-md-2">
                 <select name="status" class="form-select">
@@ -72,6 +91,7 @@
                     <th>{{ __('ID') }}</th>
                     <th>{{ __('Product Name') }}</th>
                     <th>{{ __('Category') }}</th>
+                    <th>{{ __('Sub Category') }}</th>
                     <th>{{ __('Size') }}</th>
                     <th class="text-end">{{ __('Rate') }}</th>
                     <th>{{ __('Unit') }}</th>
@@ -87,6 +107,7 @@
                     <td>{{ $product->id }}</td>
                     <td class="fw-semibold">{{ $product->name }}</td>
                     <td>{{ __($product->categoryName() ?? '—') }}</td>
+                    <td>{{ __($product->subCategoryName() ?? '—') }}</td>
                     <td>{{ $product->size ?? '—' }}</td>
                     <td class="text-end">{{ $product->rate !== null ? format_number($product->rate, 2) : '—' }}</td>
                     <td>{{ $product->unit ?? '—' }}</td>
@@ -115,7 +136,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="11" class="text-center py-3">{{ __('No products found') }}</td></tr>
+                <tr><td colspan="12" class="text-center py-3">{{ __('No products found') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -139,12 +160,29 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">{{ __('Category') }}</label>
-                        <select name="category" class="form-select">
-                            <option value="">{{ __('-- Select Category --') }}</option>
-                            @foreach(\App\Models\Product::categories() as $key => $label)
-                            <option value="{{ $key }}">{{ __($label) }}</option>
-                            @endforeach
-                        </select>
+                        <div class="input-group">
+                            <select name="category" class="form-select" data-group-select="category">
+                                <option value="">{{ __('-- Select Category --') }}</option>
+                                @foreach(\App\Models\Product::categories() as $key => $label)
+                                <option value="{{ $key }}">{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary" data-add-group="category"
+                                    title="{{ __('Add Category') }}"><i class="bi bi-plus"></i></button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ __('Sub Category') }}</label>
+                        <div class="input-group">
+                            <select name="sub_category" class="form-select" data-group-select="subcategory">
+                                <option value="">{{ __('-- Select Sub Category --') }}</option>
+                                @foreach(\App\Models\Product::subCategories() as $key => $label)
+                                <option value="{{ $key }}">{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary" data-add-group="subcategory"
+                                    title="{{ __('Add Sub Category') }}"><i class="bi bi-plus"></i></button>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">{{ __('Product Name') }} <span class="text-danger">*</span></label>
@@ -190,12 +228,29 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">{{ __('Category') }}</label>
-                        <select name="category" class="form-select">
-                            <option value="">{{ __('-- Select Category --') }}</option>
-                            @foreach(\App\Models\Product::categories() as $key => $label)
-                            <option value="{{ $key }}" {{ old('category', $product->category) === $key ? 'selected' : '' }}>{{ __($label) }}</option>
-                            @endforeach
-                        </select>
+                        <div class="input-group">
+                            <select name="category" class="form-select" data-group-select="category">
+                                <option value="">{{ __('-- Select Category --') }}</option>
+                                @foreach(\App\Models\Product::categories() as $key => $label)
+                                <option value="{{ $key }}" {{ old('category', $product->category) === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary" data-add-group="category"
+                                    title="{{ __('Add Category') }}"><i class="bi bi-plus"></i></button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ __('Sub Category') }}</label>
+                        <div class="input-group">
+                            <select name="sub_category" class="form-select" data-group-select="subcategory">
+                                <option value="">{{ __('-- Select Sub Category --') }}</option>
+                                @foreach(\App\Models\Product::subCategories() as $key => $label)
+                                <option value="{{ $key }}" {{ old('sub_category', $product->sub_category) === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary" data-add-group="subcategory"
+                                    title="{{ __('Add Sub Category') }}"><i class="bi bi-plus"></i></button>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">{{ __('Product Name') }} <span class="text-danger">*</span></label>
@@ -234,4 +289,6 @@
     </div>
 </div>
 @endforeach
+
+@include('partials.category-quick-add')
 @endsection

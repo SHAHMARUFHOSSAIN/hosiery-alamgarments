@@ -57,7 +57,10 @@ Route::middleware('auth')->group(function () {
     Route::prefix('products')->group(function () {
         Route::get('/', [ProductController::class, 'index'])->name('products.index');
         Route::get('/catalog', [ProductController::class, 'catalog'])->name('products.catalog');
+        Route::get('/returns', [ProductController::class, 'returns'])->name('products.returns');
         Route::get('/search', [ProductController::class, 'search'])->name('products.search');
+        Route::post('/categories', [ProductController::class, 'storeCategory'])->name('products.categories.store');
+        Route::post('/subcategories', [ProductController::class, 'storeSubCategory'])->name('products.subcategories.store');
         Route::post('/', [ProductController::class, 'store'])->name('products.store');
         Route::put('/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::delete('/{product}', [ProductController::class, 'destroy'])->name('products.destroy');

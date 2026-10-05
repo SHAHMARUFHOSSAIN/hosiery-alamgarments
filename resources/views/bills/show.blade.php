@@ -31,6 +31,183 @@
     </div>
 </div>
 
+@php
+    $summaryItemsTotal = round($bill->billProducts->sum(fn ($line) => (float) $line->price), 2);
+    $summaryReturn = (float) ($bill->billReturn->amount ?? 0);
+    $summaryNet = $bill->netProductAmount();
+    $summaryQty = round($bill->billProducts->sum(fn ($line) => (float) $line->quantity), 2);
+    $summaryLines = $bill->billProducts->count();
+    $breakdown = $bill->productBreakdown();
+    $paletteHex = ['#4e73df', '#1cc88a', '#36b9cc', '#f6c23e', '#e74a3b', '#858796'];
+@endphp
+
+@push('styles')
+<style>
+    .bp-group { border: 0; border-left: 4px solid var(--bp-accent); border-radius: .5rem; background: #fff; box-shadow: 0 .125rem .5rem rgba(0,0,0,.06); transition: box-shadow .18s ease, transform .18s ease; }
+    .bp-group:hover { box-shadow: 0 .35rem .9rem rgba(0,0,0,.11); transform: translateY(-1px); }
+    .bp-group-title { font-size: .95rem; font-weight: 700; letter-spacing: .01em; }
+    .bp-amount { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .bp-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .55rem; border-radius: 2rem; background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); font-size: .78rem; font-weight: 600; }
+    .bp-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--bp-accent); flex: 0 0 auto; }
+    .bp-size-tag { display: inline-block; min-width: 2.1rem; text-align: center; padding: .1rem .4rem; border-radius: .35rem; background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); font-size: .78rem; font-weight: 600; }
+    .bp-bar { height: 6px; border-radius: 3px; background: var(--bs-tertiary-bg); overflow: hidden; }
+    .bp-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--bp-accent); transition: width .4s ease; }
+    .bp-table { font-size: .85rem; margin-bottom: 0; }
+    .bp-table thead th { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--bs-secondary-color); font-weight: 600; border-bottom: 1px solid var(--bs-border-color); }
+    .bp-table tbody td { border-bottom: 1px solid var(--bs-border-color); vertical-align: middle; }
+    .bp-table tbody tr:last-child td { border-bottom: 0; }
+    .bp-num { font-variant-numeric: tabular-nums; }
+</style>
+@endpush
+
+<div class="card border-0 shadow-sm mb-4 overflow-hidden">
+    <div class="card-header text-white py-3" style="background: linear-gradient(135deg, #4e73df, #224abe);">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0 text-white"><i class="bi bi-receipt-cutoff"></i> {{ __('Bill Summary') }}</h5>
+            <div class="d-flex gap-2">
+                        <span class="badge bg-light text-dark">{{ __('Lines') }}: {{ $summaryLines }}</span>
+                        <span class="badge bg-light text-dark">{{ __('Quantity') }}: {{ format_qty($summaryQty) }}</span>
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm mb-4 overflow-hidden">
+                    <div class="card-header bg-white border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3">
+                        <h6 class="mb-0 text-uppercase text-muted small fw-bold">
+                            <i class="bi bi-box-seam me-1"></i>{{ __('All Products') }}
+                        </h6>
+                        @if($breakdown)
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="bp-chip">
+                                    <i class="bi bi-layers"></i>{{ count($breakdown) }} {{ __('Groups') }}
+                                </span>
+                                <span class="bp-chip">
+                                    <i class="bi bi-hash"></i>{{ __('Qty') }} {{ format_qty($summaryQty) }}
+                                </span>
+                            </div>
+                        @endif
+                    </div>
+                    <div class="card-body p-3 bg-light-subtle">
+                        @forelse($breakdown as $group)
+                            @php
+                                $groupShare = $summaryItemsTotal > 0 ? ($group['amount'] / $summaryItemsTotal) * 100 : 0;
+                            @endphp
+                            <div class="bp-group mb-3" style="--bp-accent: {{ $paletteHex[$loop->index % count($paletteHex)] }};">
+                                <div class="p-3">
+                                    <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+                                        <div class="d-flex align-items-center gap-2 text-truncate">
+                                            <span class="bp-dot"></span>
+                                            <div class="text-truncate">
+                                                <div class="bp-group-title text-truncate">
+                                                    {{ $group['category'] }}
+                                                    @if($group['sub_category'])
+                                                        <i class="bi bi-chevron-right text-muted fw-normal small"></i>
+                                                        <span class="fw-normal text-muted small">{{ $group['sub_category'] }}</span>
+                                                    @endif
+                                                </div>
+                                                <div class="small text-muted">
+                                                    {{ trans_choice('{1} :count size|[2,*] :count sizes', count($group['sizes']), ['count' => count($group['sizes'])]) }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="text-end flex-shrink-0">
+                                            <div class="bp-amount">{{ format_currency($group['amount'], 2) }}</div>
+                                            <div class="small text-muted bp-num">
+                                                {{ __('Qty') }}: {{ format_qty($group['quantity']) }} {{ __('Pcs') }}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="table-responsive">
+                                        <table class="table bp-table align-middle">
+                                            <thead>
+                                                <tr>
+                                                    <th class="ps-2">{{ __('Size') }}</th>
+                                                    <th class="text-end" style="width: 22%;">{{ __('Quantity') }}</th>
+                                                    <th class="text-end" style="width: 26%;">{{ __('Price (৳)') }}</th>
+                                                    <th class="text-end pe-2" style="width: 18%;">{{ __('Share') }}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @php $groupTotal = max((float) $group['amount'], 0.01); @endphp
+                                                @foreach($group['sizes'] as $size)
+                                                    @php $sizeShare = ((float) $size['amount'] / $groupTotal) * 100; @endphp
+                                                    <tr>
+                                                        <td class="ps-2"><span class="bp-size-tag">{{ $size['size'] }}</span></td>
+                                                        <td class="text-end bp-num">{{ format_qty($size['quantity']) }}</td>
+                                                        <td class="text-end fw-semibold bp-num">{{ format_number($size['amount'], 2) }}</td>
+                                                        <td class="text-end pe-2 bp-num text-muted small">{{ round($sizeShare, 1) }}%</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <div class="mt-3">
+                                        <div class="bp-bar">
+                                            <span style="width: {{ max($groupShare, 1.5) }}%"></span>
+                                        </div>
+                                        <div class="small text-muted mt-1">
+                                            {{ __('Share of items total') }}: {{ round($groupShare, 1) }}%
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-1 d-block mb-2 opacity-50"></i>{{ __('No products saved yet') }}
+                            </div>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <h6 class="text-uppercase text-muted small fw-bold mb-3">{{ __('Amounts') }}</h6>
+                <div class="border rounded-3 p-3 bg-light-subtle">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                        <span class="text-muted">{{ __('Items Total') }}</span>
+                        <span class="fw-semibold">{{ format_number($summaryItemsTotal, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                        <span class="text-muted">{{ __('Return') }}</span>
+                        <span class="fw-semibold text-danger">{{ $summaryReturn > 0 ? '-' . format_number($summaryReturn, 2) : format_number(0, 2) }}</span>
+                    </div>
+                    @if($bill->billReturn && $bill->billReturn->note)
+                        <div class="py-2 border-bottom">
+                            <span class="text-muted small d-block">{{ __('Note') }}</span>
+                            <span class="small">{{ $bill->billReturn->note }}</span>
+                        </div>
+                    @endif
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                        <span class="text-muted">{{ __('Discount') }}</span>
+                        <span class="fw-semibold">{{ format_number($bill->discount, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                        <span class="fw-bold">{{ __('Net Total') }}</span>
+                        <span class="fs-5 fw-bold text-success">{{ format_number($summaryNet, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center py-2">
+                        <span class="fw-bold">{{ __('Bill Amount') }}</span>
+                        <span class="fs-5 fw-bold text-primary">{{ format_number($bill->bill_amount, 2) }}</span>
+                    </div>
+                </div>
+
+                <div class="alert {{ abs($summaryNet - (float) $bill->bill_amount) < 0.005 ? 'alert-success' : 'alert-warning' }} d-flex align-items-center gap-2 mt-3 mb-0 py-2">
+                    <i class="bi {{ abs($summaryNet - (float) $bill->bill_amount) < 0.005 ? 'bi-check-circle' : 'bi-exclamation-triangle' }}"></i>
+                    <span class="small fw-semibold">
+                        {{ abs($summaryNet - (float) $bill->bill_amount) < 0.005
+                            ? __('Items minus return matches the bill amount.')
+                            : __('Items minus return does not match the bill amount.') }}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm">
@@ -45,6 +222,18 @@
                     <tr><th>{{ __('Shop:') }}</th><td>{{ $bill->shop_name ?? __('N/A') }}</td></tr>
                     <tr><th>{{ __('Bill Man:') }}</th><td>{{ $bill->bill_man ?? __('N/A') }}</td></tr>
                     <tr><th>{{ __('Amount:') }}</th><td class="fw-bold">{{ format_number($bill->bill_amount, 2) }}</td></tr>
+                    @if($bill->billReturn && $bill->billReturn->amount > 0)
+                    <tr>
+                        <th>{{ __('Return:') }}</th>
+                        <td class="fw-bold text-danger">
+                            -{{ format_number($bill->billReturn->amount, 2) }}
+                            @if($bill->billReturn->note)
+                            <span class="badge bg-secondary">{{ $bill->billReturn->note }}</span>
+                            @endif
+                        </td>
+                    </tr>
+                    <tr><th>{{ __('Items Total:') }}</th><td>{{ format_number($bill->billProducts->sum('price'), 2) }}</td></tr>
+                    @endif
                     <tr><th>{{ __('Discount:') }}</th><td>{{ format_number($bill->discount, 2) }}</td></tr>
                     <tr><th>{{ __('Net:') }}</th><td class="fw-bold text-success">{{ format_number($bill->bill_amount - $bill->discount, 2) }}</td></tr>
                     <tr><th>{{ __('User:') }}</th><td><span class="badge bg-secondary">{{ $bill->user->name ?? __('N/A') }}</span></td></tr>
@@ -73,12 +262,7 @@
                     @error('products')
                     <div class="alert alert-danger py-1 mb-2"><small><i class="bi bi-exclamation-triangle"></i> {{ $message }}</small></div>
                     @enderror
-                    <small class="text-muted d-block mb-3">{{ __('Add or update the items of this bill. The item total must match the bill amount.') }} <strong>{{ format_currency($bill->bill_amount) }}</strong></small>
-                    <datalist id="catalogProducts">
-                        @foreach($products as $product)
-                        <option value="{{ $product->name }}" data-size="{{ $product->size }}" data-rate="{{ $product->rate }}" data-unit="{{ $product->unit }}">{{ collect([__($product->categoryName() ?? ''), $product->size, $product->unit ? __('Rate') . ': ' . format_number($product->rate, 2) . ' / ' . $product->unit : null])->filter()->implode(' | ') }}</option>
-                        @endforeach
-                    </datalist>
+                    <small class="text-muted d-block mb-3">{{ __('Add or update the items of this bill. Items total minus return must match the bill amount.') }} <strong>{{ format_currency($bill->bill_amount) }}</strong></small>
                     <datalist id="sizeOptions">
                         @foreach(\App\Models\Product::sizeOptionsFor($products) as $size)
                         <option value="{{ $size }}"></option>
@@ -87,18 +271,19 @@
                     <div class="table-responsive">
                         @php
                             $categoryOptions = \App\Models\Product::categories();
+                            $subCategoryOptions = \App\Models\Product::subCategories();
                         @endphp
                         <table class="table table-bordered align-middle mb-2 product-items-table">
                             <thead class="table-light">
                                 <tr>
                                     <th style="width: 4%;">#</th>
-                                    <th style="width: 22%;">{{ __('Product Name') }}</th>
-                                    <th style="width: 14%;">{{ __('Category') }}</th>
-                                    <th style="width: 10%;">{{ __('Size') }}</th>
-                                    <th style="width: 12%;">{{ __('Rate (৳)') }}</th>
-                                    <th style="width: 12%;">{{ __('Quantity') }}</th>
-                                    <th style="width: 14%;" class="text-end">{{ __('Price (৳)') }}</th>
-                                    <th style="width: 5%;"></th>
+                                    <th style="width: 18%;">{{ __('Category') }}</th>
+                                    <th style="width: 14%;">{{ __('Sub Category') }}</th>
+                                    <th style="width: 14%;">{{ __('Size') }}</th>
+                                    <th style="width: 14%;">{{ __('Rate (৳)') }}</th>
+                                    <th style="width: 14%;">{{ __('Quantity') }}</th>
+                                    <th style="width: 16%;" class="text-end">{{ __('Price (৳)') }}</th>
+                                    <th style="width: 6%;"></th>
                                 </tr>
                             </thead>
                             <tbody id="productsContainer">
@@ -106,12 +291,19 @@
                                 @forelse($bill->billProducts as $bp)
                                 <tr class="product-item" data-index="{{ $productIndex }}">
                                     <td class="product-sno"></td>
-                                    <td><input type="text" name="products[{{ $productIndex }}][product_name]" class="form-control form-control-sm product-name-input" placeholder="{{ __('e.g. Round Neck T-Shirt') }}" value="{{ old('products.' . $productIndex . '.product_name', $bp->product_name) }}" autocomplete="off" list="catalogProducts"></td>
                                     <td>
                                         <select name="products[{{ $productIndex }}][category]" class="form-select form-select-sm product-category-input">
                                             <option value="">{{ __('-- Category --') }}</option>
                                             @foreach($categoryOptions as $key => $label)
                                             <option value="{{ $key }}" {{ old('products.' . $productIndex . '.category', $bp->category) === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select name="products[{{ $productIndex }}][sub_category]" class="form-select form-select-sm product-sub-category-input">
+                                            <option value="">{{ __('-- Sub Category --') }}</option>
+                                            @foreach($subCategoryOptions as $key => $label)
+                                            <option value="{{ $key }}" {{ old('products.' . $productIndex . '.sub_category', $bp->sub_category) === $key ? 'selected' : '' }}>{{ __($label) }}</option>
                                             @endforeach
                                         </select>
                                     </td>
@@ -125,12 +317,19 @@
                                 @empty
                                 <tr class="product-item" data-index="0">
                                     <td class="product-sno"></td>
-                                    <td><input type="text" name="products[0][product_name]" class="form-control form-control-sm product-name-input" placeholder="{{ __('e.g. Round Neck T-Shirt') }}" autocomplete="off" list="catalogProducts"></td>
                                     <td>
                                         <select name="products[0][category]" class="form-select form-select-sm product-category-input">
                                             <option value="">{{ __('-- Category --') }}</option>
                                             @foreach($categoryOptions as $key => $label)
                                             <option value="{{ $key }}" {{ old('products.0.category') === $key ? 'selected' : '' }}>{{ __($label) }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select name="products[0][sub_category]" class="form-select form-select-sm product-sub-category-input">
+                                            <option value="">{{ __('-- Sub Category --') }}</option>
+                                            @foreach($subCategoryOptions as $key => $label)
+                                            <option value="{{ $key }}" {{ old('products.0.sub_category') === $key ? 'selected' : '' }}>{{ __($label) }}</option>
                                             @endforeach
                                         </select>
                                     </td>
@@ -144,13 +343,55 @@
                             </tbody>
                             <tfoot class="table-light">
                                 <tr class="fw-bold">
-                                    <td colspan="6" class="text-end">{{ __('Total') }}:</td>
+                                    <td colspan="6" class="text-end">{{ __('Items Total') }}:</td>
                                     <td class="text-end" id="productsTotal">0.00</td>
                                     <td></td>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
+
+                    <div class="border rounded p-3 mb-2 bg-light-subtle">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <label class="form-label mb-0 fw-semibold">
+                                <i class="bi bi-arrow-counterclockwise"></i> {{ __('Return / Deduction') }}
+                            </label>
+                            <small class="text-muted">{{ __('When the customer returns goods, put the returned value here and it is subtracted from the items total.') }}</small>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-6 col-lg-3">
+                                <label class="form-label small mb-1">{{ __('Return Amount (৳)') }}</label>
+                                <input type="number" step="0.01" min="0" name="return_amount" id="returnAmountInput"
+                                       class="form-control form-control-sm return-amount-input"
+                                       value="{{ old('return_amount', $bill->billReturn && $bill->billReturn->amount > 0 ? number_format((float) $bill->billReturn->amount, 2, '.', '') : '') }}"
+                                       placeholder="0.00">
+                            </div>
+                            <div class="col-sm-6 col-lg-9">
+                                <label class="form-label small mb-1">{{ __('Note') }} <span class="text-muted">({{ __('optional') }})</span></label>
+                                <input type="text" name="return_note" class="form-control form-control-sm"
+                                       value="{{ old('return_note', $bill->billReturn->note ?? null) }}"
+                                       placeholder="{{ __('e.g. 2 pcs returned') }}" maxlength="255">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end mb-2">
+                        <div class="border rounded px-3 py-2 bg-light-subtle" style="min-width: 260px;">
+                            <div class="d-flex justify-content-between small">
+                                <span class="text-muted">{{ __('Items Total') }}</span>
+                                <span id="summaryItemsTotal">0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-danger">
+                                <span>{{ __('Return') }}</span>
+                                <span id="summaryReturn">-0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between fw-bold border-top pt-1 mt-1">
+                                <span>{{ __('Net Total') }}</span>
+                                <span id="summaryNetTotal">0.00</span>
+                            </div>
+                        </div>
+                    </div>
+
                     <div id="productsMatchAlert" class="alert alert-warning d-none py-2 mb-2">
                         <i class="bi bi-exclamation-triangle"></i> <span id="productsMatchMessage"></span>
                     </div>
@@ -390,35 +631,13 @@
     'use strict';
 
     var billAmount = parseFloat('{{ $bill->bill_amount }}') || 0;
-    var catalogProducts = JSON.parse('{!! json_encode($products) !!}'.replace(/&quot;/g, '"'));
     var categoryOptions = @json(collect(\App\Models\Product::categories())->map(fn ($label) => __($label))->all());
+    var subCategoryOptions = @json(collect(\App\Models\Product::subCategories())->map(fn ($label) => __($label))->all());
     var categoryPlaceholder = @json(__('-- Category --'));
+    var subCategoryPlaceholder = @json(__('-- Sub Category --'));
     var productIndex = {{ $bill->billProducts->count() > 0 ? $bill->billProducts->count() : 1 }};
     var productsContainer = document.getElementById('productsContainer');
     var addProductBtn = document.getElementById('addProductBtn');
-
-    function lookupCatalogProduct(name, size, category) {
-        name = (name || '').trim().toLowerCase();
-        size = (size || '').trim().toLowerCase();
-        category = (category || '').trim().toLowerCase();
-        if (!name) return null;
-        var fallback = null;
-        for (var i = 0; i < catalogProducts.length; i++) {
-            var item = catalogProducts[i];
-            if ((item.name || '').trim().toLowerCase() !== name) continue;
-            var itemSize = (item.size || '').trim().toLowerCase();
-            var itemCategory = (item.category || '').trim().toLowerCase();
-            if (category && itemCategory === category) {
-                if (!size || itemSize === size) return item;
-                if (!fallback) fallback = item;
-                continue;
-            }
-            if (category) continue;
-            if (size && itemSize === size) return item;
-            if (!fallback) fallback = item;
-        }
-        return fallback;
-    }
 
     function buildOptions(options, selectedValue, placeholder) {
         var html = '<option value="">' + placeholder + '</option>';
@@ -449,28 +668,44 @@
     }
 
     function updateProductsSummary() {
-        var total = 0;
+        var itemsTotal = 0;
         document.querySelectorAll('.product-price').forEach(function(el) {
-            total += parseFloat(el.textContent) || 0;
+            itemsTotal += parseFloat(el.textContent) || 0;
         });
+        itemsTotal = Math.round(itemsTotal * 100) / 100;
+
+        var returnAmount = parseFloat((document.getElementById('returnAmountInput') || {}).value) || 0;
+        var netTotal = Math.round((itemsTotal - returnAmount) * 100) / 100;
+
         var totalEl = document.getElementById('productsTotal');
-        if (totalEl) totalEl.textContent = total.toFixed(2);
+        if (totalEl) totalEl.textContent = itemsTotal.toFixed(2);
+
+        var itemsTotalEl = document.getElementById('summaryItemsTotal');
+        if (itemsTotalEl) itemsTotalEl.textContent = itemsTotal.toFixed(2);
+
+        var returnEl = document.getElementById('summaryReturn');
+        if (returnEl) returnEl.textContent = '-' + returnAmount.toFixed(2);
+
+        var netTotalEl = document.getElementById('summaryNetTotal');
+        if (netTotalEl) netTotalEl.textContent = netTotal.toFixed(2);
 
         var alertEl = document.getElementById('productsMatchAlert');
         var msgEl = document.getElementById('productsMatchMessage');
         if (!alertEl || !msgEl) return;
 
-        var anyItem = Array.prototype.some.call(document.querySelectorAll('.product-name-input'), function(inp) {
+        var anyItem = Array.prototype.some.call(document.querySelectorAll('.product-qty-input'), function(inp) {
             return inp.value.trim() !== '';
         });
         if (!anyItem) { alertEl.classList.add('d-none'); return; }
 
-        var match = Math.abs(total - billAmount) <= 0.005;
+        var match = Math.abs(netTotal - billAmount) <= 0.005;
         alertEl.classList.remove('d-none', 'alert-success', 'alert-warning');
         alertEl.classList.add(match ? 'alert-success' : 'alert-warning');
         msgEl.textContent = match
-            ? 'Product total matches the Bill Amount.'
-            : 'Product total (' + total.toFixed(2) + ' ৳) does not match the Bill Amount (' + billAmount.toFixed(2) + ' ৳).';
+            ? 'Items total minus return matches the Bill Amount.'
+            : (returnAmount > 0
+                ? 'Items total (' + itemsTotal.toFixed(2) + ' ৳) minus return (' + returnAmount.toFixed(2) + ' ৳) is ' + netTotal.toFixed(2) + ' ৳, which does not match the Bill Amount (' + billAmount.toFixed(2) + ' ৳).'
+                : 'Items total (' + itemsTotal.toFixed(2) + ' ৳) does not match the Bill Amount (' + billAmount.toFixed(2) + ' ৳).');
     }
 
     function addProductRow() {
@@ -480,10 +715,10 @@
         tr.setAttribute('data-index', productIndex);
         tr.innerHTML = [
             '<td class="product-sno"></td>',
-            '<td><input type="text" name="products[' + productIndex + '][product_name]" class="form-control form-control-sm product-name-input" placeholder="e.g. Round Neck T-Shirt" autocomplete="off" list="catalogProducts"></td>',
             '<td><select name="products[' + productIndex + '][category]" class="form-select form-select-sm product-category-input">' + buildOptions(categoryOptions, '', categoryPlaceholder) + '</select></td>',
+            '<td><select name="products[' + productIndex + '][sub_category]" class="form-select form-select-sm product-sub-category-input">' + buildOptions(subCategoryOptions, '', subCategoryPlaceholder) + '</select></td>',
             '<td><input type="text" name="products[' + productIndex + '][size_name]" class="form-control form-control-sm product-size-input" placeholder="e.g. M, L, XL" autocomplete="off" list="sizeOptions"></td>',
-            '<td><input type="number" step="0.01" min="0" name="products[' + productIndex + '][rate]" class="form-control form-control-sm product-rate-input" placeholder="0.00"></td>',
+            '<td><input type="number" step="0.01" min="0" name="products[' + productIndex + '][rate]" class="form-control form-select-sm product-rate-input" placeholder="0.00"></td>',
             '<td><input type="number" step="0.01" min="0" name="products[' + productIndex + '][quantity]" class="form-control form-control-sm product-qty-input" placeholder="0"></td>',
             '<td class="text-end product-price fw-semibold">0.00</td>',
             '<td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm remove-product-btn"><i class="bi bi-trash"></i></button></td>'
@@ -508,34 +743,16 @@
         });
         productsContainer.addEventListener('input', function(e) {
             var row = e.target.closest('.product-item');
-            if (e.target.classList.contains('product-name-input') || e.target.classList.contains('product-size-input')) {
-                var sizeInput = row.querySelector('.product-size-input');
-                var categorySelect = row.querySelector('.product-category-input');
-                var cat = lookupCatalogProduct(
-                    row.querySelector('.product-name-input').value,
-                    sizeInput ? sizeInput.value : '',
-                    categorySelect ? categorySelect.value : ''
-                );
-                if (cat) {
-                    var rateInput = row.querySelector('.product-rate-input');
-                    if (rateInput && (rateInput.value === '' || parseFloat(rateInput.value) === 0)) {
-                        rateInput.value = cat.rate || '';
-                    }
-                    if (sizeInput && sizeInput.value.trim() === '' && cat.size) {
-                        sizeInput.value = cat.size;
-                    }
-                    if (cat.category) {
-                        if (categorySelect && categorySelect.value === '') {
-                            categorySelect.value = cat.category;
-                        }
-                    }
-                }
-            }
-            if (e.target.classList.contains('product-rate-input') || e.target.classList.contains('product-qty-input') || e.target.classList.contains('product-name-input')) {
+            if (e.target.classList.contains('product-rate-input') || e.target.classList.contains('product-qty-input')) {
                 updateProductRow(row);
             }
         });
 
+    }
+
+    var returnAmountInput = document.getElementById('returnAmountInput');
+    if (returnAmountInput) {
+        returnAmountInput.addEventListener('input', updateProductsSummary);
     }
 
     updateProductNumbersAndButtons();

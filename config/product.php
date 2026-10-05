@@ -14,10 +14,25 @@ return [
     */
 
     'categories' => [
-        'boys' => 'Boys',
-        'girls' => 'Girls',
         'garments' => 'Garments',
         'hosiery' => 'Hosiery',
+        't-shirt-set' => 'T-Shirt Set',
+        'shirt-set' => 'Shirt Set',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Product Sub Categories
+    |--------------------------------------------------------------------------
+    |
+    | Second level grouping inside a category. Same contract as the
+    | categories above: key is stored, value is displayed.
+    |
+    */
+
+    'subcategories' => [
+        'boys' => 'Boys',
+        'girls' => 'Girls',
     ],
 
     /*
