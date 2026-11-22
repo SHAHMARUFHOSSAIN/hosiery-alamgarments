@@ -1,23 +1,25 @@
 <?php
 
+use App\Http\Controllers\Admin\TodayReportController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CardPaymentController;
+use App\Http\Controllers\Crm\CustomerGeoAnalyticsController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DueController;
 use App\Http\Controllers\ExportController;
-use App\Http\Controllers\PreviousDueController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\LanguageController;
+use App\Http\Controllers\PreviousDueController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\StorageController;
+use App\Http\Controllers\TodaySalesReportController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserReportController;
-use App\Http\Controllers\TodaySalesReportController;
-use App\Http\Controllers\SettingsController;
-use App\Http\Controllers\LanguageController;
-use App\Http\Controllers\Admin\TodayReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login');
@@ -44,6 +46,28 @@ Route::middleware('auth')->group(function () {
         Route::put('/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         Route::put('/{customer}/opening-balance', [CustomerController::class, 'updateOpeningBalance'])->name('customers.opening-balance');
         Route::delete('/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
+    });
+
+    Route::prefix('crm')->name('crm.')->group(function () {
+        Route::get('/', fn () => redirect()->route('crm.geo.overview'))->name('index');
+
+        Route::prefix('geo-analytics')->name('geo.')->group(function () {
+            Route::get('/', [CustomerGeoAnalyticsController::class, 'overview'])->name('overview');
+            Route::get('/map', [CustomerGeoAnalyticsController::class, 'map'])->name('map');
+            Route::get('/divisions', [CustomerGeoAnalyticsController::class, 'divisions'])->name('divisions');
+            Route::get('/districts', [CustomerGeoAnalyticsController::class, 'districts'])->name('districts');
+            Route::get('/upazilas', [CustomerGeoAnalyticsController::class, 'upazilas'])->name('upazilas');
+            Route::get('/locations', [CustomerGeoAnalyticsController::class, 'locations'])->name('locations');
+            Route::get('/market-opportunity', [CustomerGeoAnalyticsController::class, 'marketOpportunity'])->name('opportunity');
+            Route::get('/sales-territory', [CustomerGeoAnalyticsController::class, 'territory'])->name('territory');
+            Route::get('/marketing', [CustomerGeoAnalyticsController::class, 'marketing'])->name('marketing');
+            Route::get('/data-quality', [CustomerGeoAnalyticsController::class, 'dataQuality'])->name('quality');
+            Route::get('/reports', [CustomerGeoAnalyticsController::class, 'reports'])->name('reports');
+            Route::get('/export', [CustomerGeoAnalyticsController::class, 'export'])->name('export');
+            Route::get('/options/districts/{division}', [CustomerGeoAnalyticsController::class, 'districtOptions'])->name('district-options');
+            Route::get('/options/upazilas/{district}', [CustomerGeoAnalyticsController::class, 'upazilaOptions'])->name('upazila-options');
+            Route::patch('/customers/{customer}/location', [CustomerGeoAnalyticsController::class, 'updateLocation'])->name('customers.location');
+        });
     });
 
     Route::prefix('banks')->group(function () {
@@ -114,7 +138,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/today-sales/close', [TodaySalesReportController::class, 'close'])->name('user-reports.today-sales.close');
     });
 
-    Route::get('/cheque/{path}', \App\Http\Controllers\StorageController::class)
+    Route::get('/cheque/{path}', StorageController::class)
         ->where('path', '.*')
         ->name('cheque.show');
 

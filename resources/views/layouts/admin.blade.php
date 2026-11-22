@@ -38,9 +38,12 @@
             .table td, .table th { padding: 0.4rem 0.5rem !important; }
         }
     </style>
+    @if (request()->routeIs('crm.geo.*'))
+        <link href="{{ asset('css/geo-analytics.css') }}" rel="stylesheet">
+    @endif
     @stack('styles')
 </head>
-<body>
+<body class="{{ request()->routeIs('crm.geo.*') ? 'geo-analytics-page' : '' }}">
     @php $currentLocale = $currentLocale ?? app()->getLocale(); @endphp
     <div class="d-flex">
         <nav class="sidebar-desktop text-white p-3 d-none d-md-flex flex-column" style="background: linear-gradient(180deg, #1a237e 0%, #283593 100%);">
@@ -100,6 +103,27 @@
                                 </a>
                             </li>
                             @endif
+                        </ul>
+                    </div>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link text-white collapsed d-flex justify-content-between align-items-center" data-bs-toggle="collapse" href="#crmMenu" role="button">
+                        <span><i class="bi bi-geo-alt-fill"></i> {{ __('CRM') }}</span>
+                        <i class="bi bi-chevron-down small" id="crmArrow"></i>
+                    </a>
+                    <div class="collapse ms-3" id="crmMenu">
+                        <ul class="nav flex-column">
+                            <li class="nav-item"><a href="{{ route('crm.geo.overview') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.overview') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-speedometer2"></i> {{ __('Overview') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.map') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.map') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-map"></i> {{ __('Bangladesh Map') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.divisions') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.divisions') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-grid-1x2"></i> {{ __('Division Analysis') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.districts') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.districts') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-geo-alt"></i> {{ __('District Analysis') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.upazilas') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.upazilas') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-pin-map"></i> {{ __('Upazila Analysis') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.locations') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.locations') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-list-ul"></i> {{ __('Customer Locations') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.opportunity') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.opportunity') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-graph-up-arrow"></i> {{ __('Market Opportunity') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.territory') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.territory') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-diagram-3"></i> {{ __('Sales Territory') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.marketing') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.marketing') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-megaphone"></i> {{ __('Marketing Analysis') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.quality') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.quality') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-shield-check"></i> {{ __('Data Quality') }}</a></li>
+                            <li class="nav-item"><a href="{{ route('crm.geo.reports') }}" class="nav-link text-white py-1 {{ request()->routeIs('crm.geo.reports') ? 'active bg-primary rounded' : '' }}"><i class="bi bi-file-earmark-arrow-down"></i> {{ __('Reports & Export') }}</a></li>
                         </ul>
                     </div>
                 </li>
@@ -250,6 +274,27 @@
                                 @if(auth()->user()->isAdmin())
                                 <li class="nav-item"><a href="{{ route('users.index') }}" class="nav-link text-white py-1">{{ __('Users') }}</a></li>
                                 @endif
+                            </ul>
+                        </div>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link text-white collapsed d-flex justify-content-between align-items-center" data-bs-toggle="collapse" href="#offcanvasCrmMenu" role="button">
+                            <span><i class="bi bi-geo-alt-fill"></i> {{ __('CRM') }}</span>
+                            <i class="bi bi-chevron-down small"></i>
+                        </a>
+                        <div class="collapse ms-3" id="offcanvasCrmMenu">
+                            <ul class="nav flex-column">
+                                <li class="nav-item"><a href="{{ route('crm.geo.overview') }}" class="nav-link text-white py-1">{{ __('Overview') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.map') }}" class="nav-link text-white py-1">{{ __('Bangladesh Map') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.divisions') }}" class="nav-link text-white py-1">{{ __('Division Analysis') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.districts') }}" class="nav-link text-white py-1">{{ __('District Analysis') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.upazilas') }}" class="nav-link text-white py-1">{{ __('Upazila Analysis') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.locations') }}" class="nav-link text-white py-1">{{ __('Customer Locations') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.opportunity') }}" class="nav-link text-white py-1">{{ __('Market Opportunity') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.territory') }}" class="nav-link text-white py-1">{{ __('Sales Territory') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.marketing') }}" class="nav-link text-white py-1">{{ __('Marketing Analysis') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.quality') }}" class="nav-link text-white py-1">{{ __('Data Quality') }}</a></li>
+                                <li class="nav-item"><a href="{{ route('crm.geo.reports') }}" class="nav-link text-white py-1">{{ __('Reports & Export') }}</a></li>
                             </ul>
                         </div>
                     </li>
@@ -408,6 +453,7 @@
             {{ request()->routeIs('customers.*') || request()->routeIs('banks.*') || request()->routeIs('users.*') ? 'true' : 'false' }});
         setupCollapse('paymentsMenu', 'paymentsArrow',
             {{ request()->routeIs('dues.*') || request()->routeIs('card-payments.*') || request()->routeIs('previous-dues.*') ? 'true' : 'false' }});
+        setupCollapse('crmMenu', 'crmArrow', {{ request()->routeIs('crm.*') ? 'true' : 'false' }});
     });
     </script>
     @stack('scripts')

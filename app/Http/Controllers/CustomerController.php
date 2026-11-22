@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\GeoDistrict;
+use App\Models\GeoDivision;
+use App\Models\GeoUpazila;
 use App\Models\PreviousDue;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,12 +21,12 @@ class CustomerController extends Controller
         $query = Customer::with('creator');
 
         if (Auth::user()->isAdmin()) {
-            $users = \App\Models\User::where('role', 'user')->get(['id', 'name']);
+            $users = User::where('role', 'user')->get(['id', 'name']);
             if ($request->filled('user_id')) {
                 $query->where('created_by', $request->user_id);
             }
         } else {
-            $users = \App\Models\User::where('role', 'user')->get(['id', 'name']);
+            $users = User::where('role', 'user')->get(['id', 'name']);
         }
 
         if ($request->filled('location')) {
@@ -33,8 +37,8 @@ class CustomerController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('mobile', 'like', "%{$search}%")
-                  ->orWhere('location', 'like', "%{$search}%");
+                    ->orWhere('mobile', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%");
             });
         }
 
@@ -58,8 +62,8 @@ class CustomerController extends Controller
             $search = $request->search;
             $totalCustomers->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('mobile', 'like', "%{$search}%")
-                  ->orWhere('location', 'like', "%{$search}%");
+                    ->orWhere('mobile', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%");
             });
         }
         $totalCustomers = $totalCustomers->count();
@@ -70,40 +74,36 @@ class CustomerController extends Controller
     public function search(Request $request): JsonResponse
     {
         $term = $request->term;
-        
+
         $customers = Customer::where(function ($q) use ($term) {
             $q->where('name', 'like', "%{$term}%")
-              ->orWhere('mobile', 'like', "%{$term}%");
+                ->orWhere('mobile', 'like', "%{$term}%");
         })
-        ->limit(10)
-        ->get(['id', 'name', 'mobile', 'location']);
+            ->limit(10)
+            ->get(['id', 'name', 'mobile', 'location']);
 
         return response()->json($customers);
     }
 
     public function create(): View
     {
-        return view('customers.create');
+        return view('customers.create', $this->geoOptions());
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $validated = $request->validate([
+        $validated = $request->validate($this->geoValidationRules([
             'name' => 'required|string|max:255',
             'mobile' => 'nullable|string|max:20',
             'location' => 'nullable|string|max:255',
             'opening_balance' => 'nullable|numeric|min:0',
-        ]);
+        ]));
 
         $openingBalance = $validated['opening_balance'] ?? 0;
+        $validated['created_by'] = Auth::id();
+        $validated['opening_balance'] = $openingBalance;
 
-        $customer = Customer::create([
-            'name' => $validated['name'],
-            'mobile' => $validated['mobile'] ?? null,
-            'location' => $validated['location'] ?? null,
-            'opening_balance' => $openingBalance,
-            'created_by' => Auth::id(),
-        ]);
+        $customer = Customer::create($validated);
 
         $this->syncPreviousDue($customer, $openingBalance);
 
@@ -151,7 +151,7 @@ class CustomerController extends Controller
         $pendingDues = $dueQuery->where('status', 'pending')->get();
         $totalDue = $pendingDues->sum('amount') + $customer->opening_balance;
 
-        $users = Auth::user()->isAdmin() ? \App\Models\User::where('role', 'user')->get(['id', 'name']) : collect();
+        $users = Auth::user()->isAdmin() ? User::where('role', 'user')->get(['id', 'name']) : collect();
 
         return view('customers.show', compact('customer', 'totalBuy', 'totalDue', 'bills', 'users'));
     }
@@ -160,19 +160,19 @@ class CustomerController extends Controller
     {
         $this->authorizeCustomer($customer);
 
-        return view('customers.edit', compact('customer'));
+        return view('customers.edit', array_merge(compact('customer'), $this->geoOptions($customer)));
     }
 
     public function update(Request $request, Customer $customer): RedirectResponse
     {
         $this->authorizeCustomer($customer);
 
-        $validated = $request->validate([
+        $validated = $request->validate($this->geoValidationRules([
             'name' => 'required|string|max:255',
             'mobile' => 'nullable|string|max:20',
             'location' => 'nullable|string|max:255',
             'opening_balance' => 'nullable|numeric|min:0',
-        ]);
+        ]));
 
         $customer->update($validated);
 
@@ -211,6 +211,29 @@ class CustomerController extends Controller
 
         return redirect()->route('customers.index')
             ->with('success', 'Customer deleted successfully');
+    }
+
+    private function geoValidationRules(array $rules): array
+    {
+        return $rules + [
+            'geo_division_id' => 'nullable|exists:geo_divisions,id',
+            'geo_district_id' => 'nullable|exists:geo_districts,id',
+            'geo_upazila_id' => 'nullable|exists:geo_upazilas,id',
+            'address' => 'nullable|string|max:255',
+            'latitude' => 'nullable|numeric|between:20,27',
+            'longitude' => 'nullable|numeric|between:88,93',
+        ];
+    }
+
+    private function geoOptions(?Customer $customer = null): array
+    {
+        return [
+            'divisions' => GeoDivision::orderBy('name')->get(['id', 'name']),
+            'districts' => GeoDistrict::when($customer?->geo_division_id, fn ($q, $id) => $q->where('geo_division_id', $id))
+                ->orderBy('name')->get(['id', 'geo_division_id', 'name']),
+            'upazilas' => GeoUpazila::when($customer?->geo_district_id, fn ($q, $id) => $q->where('geo_district_id', $id))
+                ->orderBy('name')->get(['id', 'geo_district_id', 'name']),
+        ];
     }
 
     private function syncPreviousDue(Customer $customer, float $amount): void

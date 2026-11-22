@@ -66,6 +66,7 @@
                         @enderror
                     </div>
                 </div>
+                @include('customers.partials.geo-fields')
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-save"></i> {{ __('Save Customer') }}
