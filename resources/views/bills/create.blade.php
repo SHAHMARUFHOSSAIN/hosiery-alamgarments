@@ -390,9 +390,31 @@
                         <input type="text" name="mobile" id="modal_mobile" class="form-control">
                     </div>
                     <div class="mb-3">
-                        <label for="modal_location" class="form-label">{{ __('Location') }}</label>
-                        <input type="text" name="location" id="modal_location" class="form-control">
+                        <label for="modal_division" class="form-label">{{ __('Division') }}</label>
+                        <select name="geo_division_id" id="modal_division" class="form-select">
+                            <option value="">{{ __('Select Division') }}</option>
+                            @foreach (($divisions ?? collect()) as $division)
+                            <option value="{{ $division->id }}">{{ $division->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
+                    <div class="mb-3">
+                        <label for="modal_district" class="form-label">{{ __('District') }}</label>
+                        <select name="geo_district_id" id="modal_district" class="form-select">
+                            <option value="">{{ __('Select District') }}</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="modal_upazila" class="form-label">{{ __('Upazila / Thana') }}</label>
+                        <select name="geo_upazila_id" id="modal_upazila" class="form-select">
+                            <option value="">{{ __('Select Upazila') }}</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="modal_address" class="form-label">{{ __('Detailed Address') }}</label>
+                        <input type="text" name="address" id="modal_address" class="form-control" placeholder="{{ __('House/Road/Area details') }}">
+                    </div>
+                    <input type="hidden" name="location" id="modal_location">
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
@@ -422,7 +444,16 @@
         document.getElementById('customerId').value = id;
         document.getElementById('customerSearch').value = displayText || '';
         var sel = document.getElementById('customerSelect');
-        if (sel) sel.value = id;
+        if (sel) {
+            var exists = Array.prototype.some.call(sel.options, function(o) { return String(o.value) === String(id); });
+            if (!exists) {
+                var opt = document.createElement('option');
+                opt.value = id;
+                opt.text = displayText || id;
+                sel.appendChild(opt);
+            }
+            sel.value = id;
+        }
         document.getElementById('customerIdError').style.display = 'none';
         document.getElementById('customerSearch').classList.remove('is-invalid');
     }
@@ -887,8 +918,43 @@
         if (!modalEl) return;
         var modal;
         try { modal = new bootstrap.Modal(modalEl); } catch(e) { return; }
+
+        var division = document.getElementById('modal_division');
+        var district = document.getElementById('modal_district');
+        var upazila = document.getElementById('modal_upazila');
+        var locationInput = document.getElementById('modal_location');
+        function fill(select, items, placeholder) {
+            select.innerHTML = '<option value="">' + placeholder + '</option>' + items.map(function(item) {
+                return '<option value="' + item.id + '">' + item.name + '</option>';
+            }).join('');
+        }
+        function syncLocation() {
+            var parts = [];
+            if (upazila.selectedOptions[0] && upazila.value) parts.push(upazila.selectedOptions[0].text);
+            if (district.selectedOptions[0] && district.value) parts.push(district.selectedOptions[0].text);
+            if (division.selectedOptions[0] && division.value) parts.push(division.selectedOptions[0].text);
+            locationInput.value = parts.join(', ');
+        }
+        division.addEventListener('change', function() {
+            fill(district, [], '{{ __('Select District') }}');
+            fill(upazila, [], '{{ __('Select Upazila') }}');
+            syncLocation();
+            if (!division.value) return;
+            fetch('{{ route('crm.geo.district-options', '__DIV__') }}'.replace('__DIV__', division.value))
+                .then(function(r) { return r.json(); }).then(function(data) { fill(district, data, '{{ __('Select District') }}'); });
+        });
+        district.addEventListener('change', function() {
+            fill(upazila, [], '{{ __('Select Upazila') }}');
+            syncLocation();
+            if (!district.value) return;
+            fetch('{{ route('crm.geo.upazila-options', '__DIS__') }}'.replace('__DIS__', district.value))
+                .then(function(r) { return r.json(); }).then(function(data) { fill(upazila, data, '{{ __('Select Upazila') }}'); });
+        });
+        upazila.addEventListener('change', syncLocation);
+
         form.addEventListener('submit', function(e) {
             e.preventDefault();
+            syncLocation();
             var fd = new FormData(this);
             fetch(this.action, {
                 method: 'POST',
@@ -902,6 +968,8 @@
                     setCustomer(data.id, data.name + (data.mobile ? ' - ' + data.mobile : '') + (data.location ? ', ' + data.location : ''));
                     modal.hide();
                     form.reset();
+                    fill(district, [], '{{ __('Select District') }}');
+                    fill(upazila, [], '{{ __('Select Upazila') }}');
                 }
             })
             .catch(function(err) { console.error('Error creating customer:', err); });

@@ -390,7 +390,12 @@ class ReportController extends Controller
 
     public function inactiveCustomers(Request $request): View
     {
-        $query = Customer::with('creator')->where('is_active', false);
+        $cutoff = now()->subDays(40);
+
+        $query = Customer::with('creator')
+            ->where('is_active', true)
+            ->withMax('bills', 'created_at')
+            ->whereRaw('COALESCE((select max(b.created_at) from bills b where b.customer_id = customers.id), customers.created_at) < ?', [$cutoff]);
 
         if (!Auth::user()->isAdmin()) {
             $query->where('created_by', Auth::id());
@@ -404,7 +409,7 @@ class ReportController extends Controller
             });
         }
 
-        $customers = $query->orderBy('id', 'desc')->paginate(30);
+        $customers = $query->orderByRaw('COALESCE(bills_max_created_at, customers.created_at) asc')->paginate(30);
         $customers->appends($request->only('search'));
 
         return view('reports.inactive-customers', compact('customers'));
@@ -444,11 +449,20 @@ class ReportController extends Controller
         $billCount = $periodBills->count();
         $avgBillValue = $billCount > 0 ? $netSales / $billCount : 0;
 
+        $prevPeriodStart = $startDate->copy()->subDays($days);
         $prevBills = (clone $baseBillQuery)
-            ->whereBetween('report_date', [$startDate->copy()->subDays($days), $startDate])
+            ->whereBetween('report_date', [$prevPeriodStart, $startDate])
             ->get();
         $prevSales = $prevBills->sum('bill_amount');
-        $prevNetSales = $prevSales - $prevBills->sum('discount');
+        $prevReportDiscount = Auth::user()->isAdmin()
+            ? TodaySalesReport::where('status', 'closed')
+                ->whereBetween('report_date', [$prevPeriodStart, $startDate])
+                ->sum('discount_amt')
+            : TodaySalesReport::where('user_id', Auth::id())
+                ->where('status', 'closed')
+                ->whereBetween('report_date', [$prevPeriodStart, $startDate])
+                ->sum('discount_amt');
+        $prevNetSales = $prevSales - $prevBills->sum('discount') - $prevReportDiscount;
         $salesGrowth = $prevNetSales > 0 ? (($netSales - $prevNetSales) / $prevNetSales) * 100 : 0;
 
         $prevBillCount = $prevBills->count();

@@ -105,7 +105,7 @@
                     </td>
                     <td class="text-end">{{ format_number($report['total_bills']) }}</td>
                     <td class="text-end fw-bold">{{ format_currency($report['gross_amount']) }}</td>
-                    <td class="text-end text-danger">{{ format_currency($report['bill_discount']) }}</td>
+                    <td class="text-end text-danger">{{ format_currency($report['bill_discount'] + ($report['report_discount'] ?? 0)) }}</td>
                     <td class="text-end fw-bold text-primary">{{ format_currency($report['net_amount']) }}</td>
                     <td class="text-end text-success d-none d-sm-table-cell">{{ format_currency($report['cash_amount']) }}</td>
                     <td class="text-end text-warning d-none d-sm-table-cell">{{ format_currency($report['cheque_amount']) }}</td>
@@ -138,8 +138,8 @@
                     <td class="ps-3">{{ __('Total') }}</td>
                     <td class="text-end">{{ format_number($totals['total_bills']) }}</td>
                     <td class="text-end">{{ format_currency($totals['gross_amount']) }}</td>
-                    <td class="text-end text-danger">{{ format_currency($totals['bill_discount']) }}</td>
-                    <td class="text-end text-primary">{{ format_currency($totals['net_amount']) }}</td>
+                    <td class="text-end text-danger">{{ format_currency($totals['bill_discount'] + ($totals['report_discount'] ?? 0)) }}</td>
+                    <td class="text-end text-primary">{{ format_currency($totals['net_amount'] - ($totals['report_discount'] ?? 0)) }}</td>
                     <td class="text-end text-success d-none d-sm-table-cell">{{ format_currency($totals['cash_amount']) }}</td>
                     <td class="text-end text-warning d-none d-sm-table-cell">{{ format_currency($totals['cheque_amount']) }}</td>
                     <td class="text-end text-info d-none d-md-table-cell">{{ format_currency($totals['tt_amount']) }}</td>

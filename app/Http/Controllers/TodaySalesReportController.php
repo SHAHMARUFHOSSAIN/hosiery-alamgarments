@@ -95,7 +95,7 @@ class TodaySalesReportController extends Controller
             ->sum('amount');
 
         $billDiscountAmt = $todayBills->sum('discount');
-        $discountAmt = $validated['discount_amt'];
+        $discountAmt = min((float) $validated['discount_amt'], max(0, (float) $grossAmount - (float) $billDiscountAmt));
         $finalAmount = $grossAmount - $billDiscountAmt - $discountAmt;
 
         TodaySalesReport::updateOrCreate(

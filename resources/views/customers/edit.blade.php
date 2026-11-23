@@ -51,15 +51,6 @@
                     @enderror
                 </div>
                 <div class="col-md-6">
-                    <label for="location" class="form-label">{{ __('Location') }}</label>
-                    <input type="text" name="location" id="location" 
-                           class="form-control @error('location') is-invalid @enderror" 
-                           value="{{ old('location', $customer->location) }}">
-                    @error('location')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-                <div class="col-md-6">
                     <label for="opening_balance" class="form-label">{{ __('Opening Balance') }} <small class="text-muted">({{ __('previous due') }})</small></label>
                     <div class="input-group">
                         <span class="input-group-text">৳</span>
@@ -72,6 +63,7 @@
                     </div>
                 </div>
                 @include('customers.partials.geo-fields')
+                <input type="hidden" name="location" id="location" value="{{ old('location', $customer->location) }}">
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-save"></i> {{ __('Update Customer') }}

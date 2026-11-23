@@ -84,6 +84,7 @@
                     <th>{{ __('Name') }}</th>
                     <th>{{ __('Mobile') }}</th>
                     <th>{{ __('Location') }}</th>
+                    <th>{{ __('Address') }}</th>
                     <th>{{ __('Created By') }}</th>
                     <th>{{ __('Date') }}</th>
                     <th>{{ __('Actions') }}</th>
@@ -93,9 +94,27 @@
                 @forelse($customers as $customer)
                 <tr>
                     <td>{{ $customer->id }}</td>
-                    <td><a href="{{ route('customers.show', ['customer' => $customer, 'page' => request('page', 1)]) }}" class="fw-semibold">{{ $customer->name }}</a></td>
+                    <td>
+                        <a href="{{ route('customers.show', ['customer' => $customer, 'page' => request('page', 1)]) }}" class="fw-semibold">{{ $customer->name }}</a>
+                    </td>
                     <td>{{ $customer->mobile ?? 'N/A' }}</td>
-                    <td>{{ $customer->location ?? 'N/A' }}</td>
+                    <td>
+                        @if($customer->division || $customer->district || $customer->upazila)
+                            <div class="small fw-semibold">{{ $customer->locationLabel() }}</div>
+                            @if($customer->location)
+                                <div class="text-muted small">{{ $customer->location }}</div>
+                            @endif
+                        @else
+                            {{ $customer->location ?? 'N/A' }}
+                        @endif
+                    </td>
+                    <td>
+                        @if($customer->address)
+                            <span class="small text-muted" title="{{ $customer->address }}">{{ \Illuminate\Support\Str::limit($customer->address, 28) }}</span>
+                        @else
+                            <span class="text-muted">N/A</span>
+                        @endif
+                    </td>
                     <td><span class="badge bg-secondary">{{ $customer->creator->name ?? 'N/A' }}</span></td>
                     <td>{{ $customer->created_at->format('M d, Y') }}</td>
                     <td>
@@ -116,7 +135,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="7" class="text-center py-3">{{ __('No customers found') }}</td></tr>
+                <tr><td colspan="8" class="text-center py-3">{{ __('No customers found') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -44,9 +44,11 @@
                     </div>
                 </div>
             </div>
-            <div class="card-body p-2">
-                <div id="mapNotice" class="alert alert-warning small d-none m-2">{{ __('Boundary data could not be loaded.') }}</div>
-                <div id="geoMap" style="height: 600px; border-radius: .375rem; background: #e9ecef;"></div>
+            <div class="card-body p-2 d-flex justify-content-center">
+                <div class="w-100" style="max-width: 900px;">
+                    <div id="mapNotice" class="alert alert-warning small d-none m-2">{{ __('Boundary data could not be loaded.') }}</div>
+                    <div id="geoMap" style="width: 100%; aspect-ratio: 10 / 13; min-height: 78vh; border-radius: .375rem; background: #e9ecef;"></div>
+                </div>
             </div>
             <div class="card-footer bg-white small text-muted d-flex justify-content-between flex-wrap gap-2">
                 <span>{{ format_number($mapped) }} / {{ format_number($total) }} {{ __('customers plotted. Areas without exact coordinates use their upazila, district or division centre.') }}</span>
@@ -95,10 +97,12 @@
 @push('styles')
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
-    #geoMap { z-index: 0; }
+    #geoMap { z-index: 0; min-height: 78vh; }
+    @media (max-width: 767.98px) { #geoMap { min-height: 65vh; } }
     .leaflet-popup-content { font-size: 13px; }
-    .geo-legend { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,.2); font-size: 12px; line-height: 20px; }
-    .geo-legend i { width: 14px; height: 14px; float: left; margin-right: 8px; opacity: .85; border: 1px solid rgba(0,0,0,.1); }
+    .geo-legend { background: rgba(255,255,255,.95); padding: 10px 12px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 12px; line-height: 20px; backdrop-filter: blur(4px); }
+    .geo-legend i { width: 14px; height: 14px; float: left; margin-right: 8px; opacity: .9; border: 1px solid rgba(0,0,0,.08); border-radius: 3px; }
+    .leaflet-interactive { transition: fill-opacity .15s ease, stroke-width .15s ease; }
 </style>
 @endpush
 
@@ -131,17 +135,27 @@ document.addEventListener('DOMContentLoaded', function () {
     var colors = ['#e9ecef', '#5e3c99', '#2c7fb8', '#7fcdbb', '#ffffbf', '#fc8d59', '#d7191c'];
     var scaleCache = {};
 
-    var map = L.map('geoMap').setView([23.7, 90.4], 7);
+    var bdBounds = L.latLngBounds([20.34, 88.01], [26.64, 92.67]);
+    var map = L.map('geoMap', {
+        maxBounds: bdBounds.pad(0.08),
+        maxBoundsViscosity: 1.0,
+        minZoom: 6,
+        worldCopyJump: false
+    }).setView([23.7, 90.4], 7);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 18,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
+    map.createPane('maskPane');
+    map.getPane('maskPane').style.zIndex = 350;
+    map.getPane('maskPane').style.pointerEvents = 'none';
 
     var customerLayer = L.layerGroup().addTo(map);
     var areaLayers = {};
     var fitted = { division: false, district: false, upazila: false };
     var currentLevel = 'division';
     var currentMetric = 'customers';
+    var bdMask = null;
 
     markers.forEach(function (m) {
         var marker = L.circleMarker([m.lat, m.lng], {
@@ -219,16 +233,24 @@ document.addEventListener('DOMContentLoaded', function () {
         return colors[6];
     }
 
+    var borderStyles = {
+        division: { color: '#ff4d6d', weight: 2.2, dashArray: null },
+        district: { color: '#00b4d8', weight: 1.4, dashArray: '5 3' },
+        upazila: { color: '#7b2cbf', weight: 1, dashArray: '3 4' }
+    };
+
     function styleFor(level, feature) {
         var row = stats[level][feature.properties.code] || {};
         var value = Number(row[currentMetric]) || 0;
+        var border = borderStyles[level];
 
         return {
             fillColor: colorFor(value, level),
-            weight: 1,
-            color: '#ffffff',
-            opacity: 1,
-            fillOpacity: value ? 0.8 : 0.3
+            weight: border.weight,
+            color: border.color,
+            opacity: 0.95,
+            dashArray: border.dashArray,
+            fillOpacity: value ? 0.78 : 0.28
         };
     }
 
@@ -256,6 +278,39 @@ document.addEventListener('DOMContentLoaded', function () {
             '<a href="' + link + '">{{ __('View customers') }}</a>';
     }
 
+    function ringToLatLngs(ring) {
+        return ring.map(function (point) { return [point[1], point[0]]; });
+    }
+
+    function geojsonToRings(geojson) {
+        var rings = [];
+        (geojson.features || []).forEach(function (feature) {
+            var geometry = feature.geometry || {};
+            if (geometry.type === 'Polygon') {
+                (geometry.coordinates || []).forEach(function (ring) { rings.push(ringToLatLngs(ring)); });
+            } else if (geometry.type === 'MultiPolygon') {
+                (geometry.coordinates || []).forEach(function (polygon) {
+                    (polygon || []).forEach(function (ring) { rings.push(ringToLatLngs(ring)); });
+                });
+            }
+        });
+        return rings;
+    }
+
+    function applyBangladeshMask(geojson) {
+        if (bdMask) return;
+        var rings = geojsonToRings(geojson);
+        if (!rings.length) return;
+        var outer = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
+        bdMask = L.polygon([outer].concat(rings), {
+            pane: 'maskPane',
+            stroke: false,
+            fillColor: '#eef2f7',
+            fillOpacity: 1,
+            interactive: false
+        }).addTo(map);
+    }
+
     function loadLayer(level) {
         if (areaLayers[level]) return Promise.resolve(areaLayers[level]);
 
@@ -265,11 +320,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 return response.json();
             })
             .then(function (geojson) {
+                if (level === 'division') {
+                    applyBangladeshMask(geojson);
+                }
+
                 var layer = L.geoJSON(geojson, {
                     style: function (feature) { return styleFor(level, feature); },
                     onEachFeature: function (feature, polygon) {
                         polygon.bindTooltip(tooltipFor(level, feature), { sticky: true });
                         polygon.bindPopup(popupFor(level, feature));
+                        polygon.on('mouseover', function () {
+                            polygon.setStyle({ weight: Math.max(3, (borderStyles[level].weight || 1) + 1.5), fillOpacity: 0.9 });
+                            if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) polygon.bringToFront();
+                        });
+                        polygon.on('mouseout', function () {
+                            layer.resetStyle(polygon);
+                        });
                         polygon.on('click', function () {
                             polygon.closePopup();
                             map.fitBounds(polygon.getBounds(), { padding: [30, 30], maxZoom: 10 });
@@ -311,7 +377,12 @@ document.addEventListener('DOMContentLoaded', function () {
         loadLayer(level).then(function (layer) {
             if (!map.hasLayer(layer)) layer.addTo(map);
             if (!fitted[level]) {
-                map.fitBounds(layer.getBounds(), { padding: [20, 20] });
+                var bounds = layer.getBounds();
+                map.setMaxBounds(bounds.pad(0.08));
+                var minZoom = map.getBoundsZoom(bounds, false);
+                map.setMinZoom(minZoom);
+                map.fitBounds(bounds, { padding: [0, 0] });
+                if (map.getZoom() < minZoom) map.setZoom(minZoom);
                 fitted[level] = true;
             }
             updateLegend();

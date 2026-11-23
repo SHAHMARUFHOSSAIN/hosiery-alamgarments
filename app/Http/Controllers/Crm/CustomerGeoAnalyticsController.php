@@ -73,6 +73,24 @@ class CustomerGeoAnalyticsController extends Controller
         $total = $customers->count();
 
         $markers = $customers->map(function (Customer $customer) {
+            $lat = $customer->latitude !== null ? (float) $customer->latitude : null;
+            $lng = $customer->longitude !== null ? (float) $customer->longitude : null;
+            $precise = $lat !== null && $lng !== null;
+            $withinBangladesh = $lat !== null && $lng !== null
+                && $lat >= 20.34 && $lat <= 26.64
+                && $lng >= 88.01 && $lng <= 92.67;
+
+            if (! $withinBangladesh) {
+                $lat = $customer->upazila?->latitude ?? $customer->district?->latitude ?? $customer->division?->latitude;
+                $lng = $customer->upazila?->longitude ?? $customer->district?->longitude ?? $customer->division?->longitude;
+                $lat = $lat !== null ? (float) $lat : null;
+                $lng = $lng !== null ? (float) $lng : null;
+                $precise = false;
+                $withinBangladesh = $lat !== null && $lng !== null
+                    && $lat >= 20.34 && $lat <= 26.64
+                    && $lng >= 88.01 && $lng <= 92.67;
+            }
+
             return [
                 'id' => $customer->id,
                 'name' => $customer->name,
@@ -82,9 +100,9 @@ class CustomerGeoAnalyticsController extends Controller
                 'upazila' => $customer->upazila?->name,
                 'sales' => (float) ($customer->total_sales ?? 0),
                 'due' => (float) ($customer->total_due ?? 0),
-                'lat' => $customer->effective_latitude,
-                'lng' => $customer->effective_longitude,
-                'precise' => $customer->latitude !== null && $customer->longitude !== null,
+                'lat' => $withinBangladesh ? $lat : null,
+                'lng' => $withinBangladesh ? $lng : null,
+                'precise' => $precise,
                 'url' => route('customers.show', $customer),
             ];
         })->filter(fn (array $marker) => $marker['lat'] !== null && $marker['lng'] !== null)->values()->all();
@@ -277,15 +295,17 @@ class CustomerGeoAnalyticsController extends Controller
     public function marketing(Request $request): View
     {
         $minValue = max(0, (float) $request->input('min_value', 50000));
+        $from = $request->filled('date_from') ? $request->date('date_from')?->toDateString() : null;
+        $to = $request->filled('date_to') ? $request->date('date_to')?->toDateString() : null;
         $customers = $this->enrichedCustomers($request)->get();
         $total = $customers->count();
-        $divisionRows = $this->areaRows($customers, GeoDivision::orderBy('name')->get(), 'division', $total);
+        $divisionRows = $this->areaRows($customers, GeoDivision::orderBy('name')->get(), 'division', $total, $minValue, $from, $to);
 
         $segments = [
             'untagged' => $customers->filter(fn (Customer $customer) => $customer->geo_division_id === null),
-            'new' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer) === 'new'),
-            'repeat' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer) === 'repeat'),
-            'at_risk' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer) === 'at_risk'),
+            'new' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer, $from, $to) === 'new'),
+            'repeat' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer, $from, $to) === 'repeat'),
+            'at_risk' => $customers->filter(fn (Customer $customer) => $this->lifecycle($customer, $from, $to) === 'at_risk'),
             'high_value' => $customers->filter(fn (Customer $customer) => (float) ($customer->total_sales ?? 0) >= $minValue),
         ];
 
@@ -457,15 +477,30 @@ class CustomerGeoAnalyticsController extends Controller
             });
         }
 
-        if ($request->filled('quality') && in_array($request->quality, self::QUALITY_FILTERS, true)) {
-            $this->applyQualityFilter($query, $request->quality);
+        $quality = $request->string('quality')->toString();
+        $minValue = max(0, (float) $request->input('min_value', 50000));
+        if ($quality !== '' && in_array($quality, array_merge(self::QUALITY_FILTERS, ['new', 'repeat', 'at_risk', 'high_value']), true)) {
+            $this->applyQualityFilter($query, $quality, $request, $minValue);
         }
 
         return $query;
     }
 
-    private function applyQualityFilter($query, string $quality): void
+    private function applyQualityFilter($query, string $quality, Request $request, float $minValue): void
     {
+        $from = $request->filled('date_from') ? $request->date('date_from')?->toDateString() : null;
+        $to = $request->filled('date_to') ? $request->date('date_to')?->toDateString() : null;
+        $hasDateFilter = $from || $to;
+
+        $billDateSql = function ($billQuery) use ($from, $to) {
+            if ($from) {
+                $billQuery->whereDate('report_date', '>=', $from);
+            }
+            if ($to) {
+                $billQuery->whereDate('report_date', '<=', $to);
+            }
+        };
+
         switch ($quality) {
             case 'tagged':
                 $query->whereNotNull('geo_division_id');
@@ -487,6 +522,34 @@ class CustomerGeoAnalyticsController extends Controller
             case 'complete':
                 $query->whereNotNull('geo_division_id')->whereNotNull('geo_district_id')
                     ->whereNotNull('geo_upazila_id')->whereNotNull('latitude')->whereNotNull('longitude');
+                break;
+            case 'high_value':
+                $query->whereHas('bills', $billDateSql, '>=', 1)
+                    ->withSum(['bills as _segment_sales' => $billDateSql], 'bill_amount')
+                    ->having('_segment_sales', '>=', $minValue);
+                break;
+            case 'repeat':
+                if ($hasDateFilter) {
+                    $query->whereHas('bills', $billDateSql, '>', 1);
+                } else {
+                    $query->whereHas('bills', fn ($q) => $q->where('created_at', '>=', now()->subDays(60)), '>=', 1)
+                        ->whereHas('bills', $billDateSql, '>', 1);
+                }
+                break;
+            case 'new':
+                if ($hasDateFilter) {
+                    $query->whereHas('bills', $billDateSql, '=', 1);
+                } else {
+                    $query->whereHas('bills', fn ($q) => $q->where('created_at', '>=', now()->subDays(60)), '>=', 1)
+                        ->whereHas('bills', $billDateSql, '<=', 1);
+                }
+                break;
+            case 'at_risk':
+                if ($hasDateFilter) {
+                    $query->whereDoesntHave('bills', $billDateSql);
+                } else {
+                    $query->whereDoesntHave('bills', fn ($q) => $q->where('created_at', '>=', now()->subDays(60)));
+                }
                 break;
         }
     }
@@ -523,7 +586,7 @@ class CustomerGeoAnalyticsController extends Controller
         ];
     }
 
-    private function aggregate($customers, string $relation, float $minValue = 50000): array
+    private function aggregate($customers, string $relation, float $minValue = 50000, ?string $from = null, ?string $to = null): array
     {
         $stats = [];
         foreach ($customers as $customer) {
@@ -543,15 +606,27 @@ class CustomerGeoAnalyticsController extends Controller
                 $stats[$key]['high_value']++;
             }
 
-            $lifecycle = $customer->geo_division_id === null ? 'untagged' : $this->lifecycle($customer);
+            $lifecycle = $customer->geo_division_id === null ? 'untagged' : $this->lifecycle($customer, $from, $to);
             $stats[$key][$lifecycle]++;
         }
 
         return $stats;
     }
 
-    private function lifecycle(Customer $customer): string
+    private function lifecycle(Customer $customer, ?string $from = null, ?string $to = null): string
     {
+        if ($from || $to) {
+            $count = (int) ($customer->bills_count ?? 0);
+            if ($count > 1) {
+                return 'repeat';
+            }
+            if ($count === 1) {
+                return 'new';
+            }
+
+            return 'at_risk';
+        }
+
         $last = $customer->geo_last_bill ? Carbon::parse($customer->geo_last_bill) : null;
         if (! $last || $last->diffInDays(now()) > 60) {
             return 'at_risk';
@@ -560,9 +635,9 @@ class CustomerGeoAnalyticsController extends Controller
         return (int) ($customer->bills_count ?? 0) > 1 ? 'repeat' : 'new';
     }
 
-    private function areaRows($customers, $models, string $relation, int $total, float $minValue = 50000): array
+    private function areaRows($customers, $models, string $relation, int $total, float $minValue = 50000, ?string $from = null, ?string $to = null): array
     {
-        $stats = $this->aggregate($customers, $relation, $minValue);
+        $stats = $this->aggregate($customers, $relation, $minValue, $from, $to);
 
         return $models->map(function ($model) use ($stats, $total, $relation) {
             $row = $this->emptyStats();

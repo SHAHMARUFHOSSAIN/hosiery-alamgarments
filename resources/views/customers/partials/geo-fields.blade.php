@@ -1,4 +1,4 @@
-<div class="col-12 mt-2"><hr class="my-1"><h6 class="small fw-bold text-muted mb-0"><i class="bi bi-geo-alt"></i> {{ __('Geo Location') }}</h6></div>
+<div class="col-12 mt-2"><hr class="my-1"><h6 class="small fw-bold text-muted mb-0"><i class="bi bi-geo-alt"></i> {{ __('Location') }}</h6></div>
 <div class="col-md-4">
     <label for="geo_division_id" class="form-label small">{{ __('Division') }}</label>
     <select name="geo_division_id" id="custGeoDivision" class="form-select form-select-sm @error('geo_division_id') is-invalid @enderror">
@@ -29,24 +29,14 @@
     </select>
     @error('geo_upazila_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
 </div>
-<div class="col-md-6">
+<div class="col-md-12">
     <label for="address" class="form-label small">{{ __('Detailed Address') }}</label>
     <input type="text" name="address" id="address" class="form-control form-control-sm @error('address') is-invalid @enderror"
-           value="{{ old('address', $customer->address ?? '') }}">
+           value="{{ old('address', $customer->address ?? '') }}" placeholder="{{ __('House/Road/Area details') }}">
     @error('address')<div class="invalid-feedback">{{ $message }}</div>@enderror
 </div>
-<div class="col-md-3">
-    <label for="latitude" class="form-label small">{{ __('Latitude') }}</label>
-    <input type="number" step="any" name="latitude" id="latitude" class="form-control form-control-sm @error('latitude') is-invalid @enderror"
-           value="{{ old('latitude', $customer->latitude ?? '') }}">
-    @error('latitude')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
-<div class="col-md-3">
-    <label for="longitude" class="form-label small">{{ __('Longitude') }}</label>
-    <input type="number" step="any" name="longitude" id="longitude" class="form-control form-control-sm @error('longitude') is-invalid @enderror"
-           value="{{ old('longitude', $customer->longitude ?? '') }}">
-    @error('longitude')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
+<input type="hidden" name="latitude" id="latitude" value="{{ old('latitude', $customer->latitude ?? '') }}">
+<input type="hidden" name="longitude" id="longitude" value="{{ old('longitude', $customer->longitude ?? '') }}">
 
 @push('scripts')
 <script>

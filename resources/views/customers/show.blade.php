@@ -77,7 +77,11 @@
                     </tr>
                     <tr>
                         <th>{{ __('Location') }}:</th>
-                        <td>{{ $customer->location ?? 'N/A' }}</td>
+                        <td>{{ $customer->division || $customer->district || $customer->upazila ? $customer->locationLabel() : ($customer->location ?? 'N/A') }}</td>
+                    </tr>
+                    <tr>
+                        <th>{{ __('Address') }}:</th>
+                        <td>{{ $customer->address ?? 'N/A' }}</td>
                     </tr>
                     <tr>
                         <th>{{ __('Opening Balance') }}:</th>

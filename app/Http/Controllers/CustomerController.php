@@ -18,7 +18,7 @@ class CustomerController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = Customer::with('creator');
+        $query = Customer::with(['creator', 'division', 'district', 'upazila']);
 
         if (Auth::user()->isAdmin()) {
             $users = User::where('role', 'user')->get(['id', 'name']);
@@ -38,7 +38,8 @@ class CustomerController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('mobile', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%");
+                    ->orWhere('location', 'like', "%{$search}%")
+                    ->orWhere('address', 'like', "%{$search}%");
             });
         }
 
@@ -63,7 +64,8 @@ class CustomerController extends Controller
             $totalCustomers->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('mobile', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%");
+                    ->orWhere('location', 'like', "%{$search}%")
+                    ->orWhere('address', 'like', "%{$search}%");
             });
         }
         $totalCustomers = $totalCustomers->count();
@@ -102,6 +104,7 @@ class CustomerController extends Controller
         $openingBalance = $validated['opening_balance'] ?? 0;
         $validated['created_by'] = Auth::id();
         $validated['opening_balance'] = $openingBalance;
+        $validated = $this->normalizeGeoLocation($validated);
 
         $customer = Customer::create($validated);
 
@@ -174,6 +177,7 @@ class CustomerController extends Controller
             'opening_balance' => 'nullable|numeric|min:0',
         ]));
 
+        $validated = $this->normalizeGeoLocation($validated);
         $customer->update($validated);
 
         $this->syncPreviousDue($customer, $validated['opening_balance'] ?? 0);
@@ -256,6 +260,31 @@ class CustomerController extends Controller
                 ->where('status', 'pending')
                 ->update(['status' => 'paid']);
         }
+    }
+
+    private function normalizeGeoLocation(array $validated): array
+    {
+        $upazila = ! empty($validated['geo_upazila_id']) ? GeoUpazila::with('district.division')->find($validated['geo_upazila_id']) : null;
+        $district = $upazila ? $upazila->district : (! empty($validated['geo_district_id']) ? GeoDistrict::with('division')->find($validated['geo_district_id']) : null);
+
+        if ($upazila) {
+            $validated['geo_district_id'] = $upazila->geo_district_id;
+        }
+        if ($district) {
+            $validated['geo_division_id'] = $district->geo_division_id;
+        }
+
+        $parts = array_filter([
+            $upazila?->name,
+            $district?->name,
+            $district?->division?->name,
+        ]);
+
+        if ($parts) {
+            $validated['location'] = implode(', ', $parts);
+        }
+
+        return $validated;
     }
 
     private function authorizeCustomer(Customer $customer): void

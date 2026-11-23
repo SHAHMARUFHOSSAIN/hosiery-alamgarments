@@ -65,10 +65,7 @@
                     </div>
                 </div>
                 <div class="mt-2 small text-muted">
-                    {{ __('Discount:') }} <strong class="text-danger">{{ format_currency($stats['thisMonthDiscount']) }}</strong>
-                    @if(($thisMonthRepDiscount ?? 0) > 0)
-                    | {{ __('Rep Discount:') }} <strong class="text-danger">{{ format_currency($thisMonthRepDiscount) }}</strong>
-                    @endif
+                    {{ __('Discount:') }} <strong class="text-danger">{{ format_currency(($stats['thisMonthDiscount'] ?? 0) + ($thisMonthRepDiscount ?? 0)) }}</strong>
                 </div>
             </div>
         </div>
@@ -142,7 +139,6 @@
                             <th>{{ __('Customers') }}</th>
                             <th class="text-end">{{ __('Subtotal') }}</th>
                             <th class="text-end">{{ __('Discount') }}</th>
-                            <th class="text-end">{{ __('Rep Disc') }}</th>
                             <th class="text-end">{{ __('Net') }}</th>
                         </tr>
                     </thead>
@@ -164,8 +160,7 @@
                                 @if(count($customers) > 3)<span class="text-muted">+{{ count($customers) - 3 }}</span>@endif
                             </td>
                             <td class="text-end fw-bold">{{ format_currency($bills->sum('bill_amount')) }}</td>
-                            <td class="text-end text-danger">{{ format_currency($bills->sum('discount')) }}</td>
-                            <td class="text-end text-danger">{{ format_currency($dailyRepDiscounts[$date]->total ?? 0) }}</td>
+                            <td class="text-end text-danger">{{ format_currency($bills->sum('discount') + ($dailyRepDiscounts[$date]->total ?? 0)) }}</td>
                             <td class="text-end fw-bold text-success">{{ format_currency($bills->sum('bill_amount') - $bills->sum('discount') - ($dailyRepDiscounts[$date]->total ?? 0)) }}</td>
                         </tr>
                         @foreach($bills->take(5) as $bill)
@@ -179,17 +174,16 @@
                             <td><small class="text-muted">{{ $bill->customer->name ?? 'N/A' }}</small></td>
                             <td class="text-end"><small>{{ format_currency($bill->bill_amount) }}</small></td>
                             <td class="text-end"><small class="text-danger">{{ format_currency($bill->discount) }}</small></td>
-                            <td class="text-end"><small class="text-muted">—</small></td>
                             <td class="text-end"><small class="text-success">{{ format_currency($bill->bill_amount - $bill->discount) }}</small></td>
                         </tr>
                         @endforeach
                         @if($bills->count() > 5)
                         <tr>
-                            <td colspan="7" class="text-center text-muted"><small>+{{ $bills->count() - 5 }} {{ __('more bill(s)') }}</small></td>
+                            <td colspan="6" class="text-center text-muted"><small>+{{ $bills->count() - 5 }} {{ __('more bill(s)') }}</small></td>
                         </tr>
                         @endif
                         @empty
-                        <tr><td colspan="7" class="text-center py-4 text-muted">{{ __('No sales for this period') }}</td></tr>
+                        <tr><td colspan="6" class="text-center py-4 text-muted">{{ __('No sales for this period') }}</td></tr>
                         @endforelse
                         @if($weekBills->isNotEmpty())
                         @php
@@ -198,8 +192,7 @@
                         <tr class="table-dark">
                             <td colspan="3" class="text-end fw-bold">{{ __('TOTAL') }}</td>
                             <td class="text-end fw-bold">{{ format_currency($weekBills->flatten()->sum('bill_amount')) }}</td>
-                            <td class="text-end fw-bold text-danger">{{ format_currency($weekBills->flatten()->sum('discount')) }}</td>
-                            <td class="text-end fw-bold text-danger">{{ format_currency($totalRepDisc) }}</td>
+                            <td class="text-end fw-bold text-danger">{{ format_currency($weekBills->flatten()->sum('discount') + $totalRepDisc) }}</td>
                             <td class="text-end fw-bold text-success">{{ format_currency($weekBills->flatten()->sum('bill_amount') - $weekBills->flatten()->sum('discount') - $totalRepDisc) }}</td>
                         </tr>
                         @endif

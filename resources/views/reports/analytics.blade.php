@@ -298,9 +298,7 @@
                                 <th>{{ __('User') }}</th>
                                 <th class="text-end">{{ __('Total Sales') }}</th>
                                 <th class="text-end">{{ __('Bills') }}</th>
-                                <th class="text-end d-none d-sm-table-cell">{{ __('Discount') }}</th>
-                                <th class="text-end d-none d-md-table-cell">{{ __('Rep Disc') }}</th>
-                                <th class="text-end d-none d-md-table-cell">{{ __('Total Disc') }}</th>
+                                <th class="text-end">{{ __('Discount') }}</th>
                                 <th class="text-end">{{ __('Avg Bill') }}</th>
                                 <th class="d-none d-lg-table-cell" style="width: 150px;">{{ __('Performance') }}</th>
                             </tr>
@@ -312,9 +310,7 @@
                                 <td class="fw-semibold"><a href="{{ route('bills.index', ['user_id' => $user['id']]) }}" class="text-decoration-none">{{ $user['name'] }}</a></td>
                                 <td class="text-end fw-bold">{{ format_currency($user['sales']) }}</td>
                                 <td class="text-end">{{ $user['bills'] }}</td>
-                                <td class="text-end text-danger d-none d-sm-table-cell">{{ format_currency($user['discount']) }}</td>
-                                <td class="text-end text-danger d-none d-md-table-cell">{{ format_currency($user['report_discount'] ?? 0) }}</td>
-                                <td class="text-end fw-bold text-danger d-none d-md-table-cell">{{ format_currency($user['discount'] + ($user['report_discount'] ?? 0)) }}</td>
+                                <td class="text-end fw-bold text-danger">{{ format_currency($user['discount'] + ($user['report_discount'] ?? 0)) }}</td>
                                 <td class="text-end">{{ format_currency($user['bills'] > 0 ? $user['sales'] / $user['bills'] : 0) }}</td>
                                 <td class="d-none d-lg-table-cell">
                                     @php

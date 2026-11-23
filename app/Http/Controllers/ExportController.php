@@ -95,7 +95,12 @@ class ExportController extends Controller
 
     public function inactiveCustomers(Request $request)
     {
-        $query = Customer::with('creator')->where('is_active', false);
+        $cutoff = now()->subDays(40);
+
+        $query = Customer::with('creator')
+            ->where('is_active', true)
+            ->withMax('bills', 'created_at')
+            ->whereRaw('COALESCE((select max(b.created_at) from bills b where b.customer_id = customers.id), customers.created_at) < ?', [$cutoff]);
 
         if (!Auth::user()->isAdmin()) {
             $query->where('created_by', Auth::id());
@@ -109,7 +114,7 @@ class ExportController extends Controller
             });
         }
 
-        $customers = $query->orderBy('id', 'desc')->get();
+        $customers = $query->orderByRaw('COALESCE(bills_max_created_at, customers.created_at) asc')->get();
 
         return Excel::download(new InactiveCustomersExport($customers), 'inactive_customers_' . date('Ymd') . '.xlsx');
     }
@@ -251,7 +256,12 @@ class ExportController extends Controller
 
     public function customers(Request $request)
     {
-        $query = Customer::with(['creator', 'previousDues']);
+        $query = Customer::query()->with([
+            'creator',
+            'previousDues' => fn ($q) => $q->whereIn('id', function ($sub) {
+                $sub->selectRaw('MAX(id)')->from('previous_dues')->groupBy('customer_id');
+            }),
+        ]);
 
         if (Auth::user()->isAdmin()) {
             if ($request->filled('user_id')) {
@@ -274,9 +284,9 @@ class ExportController extends Controller
             });
         }
 
-        $customers = $query->orderBy('id', 'desc')->get();
+        $query->orderBy('id', 'desc');
 
-        return Excel::download(new CustomersExport($customers), 'customers_' . date('Ymd') . '.xlsx');
+        return Excel::download(new CustomersExport($query), 'customers_' . date('Ymd') . '.xlsx');
     }
 
     public function previousDues(Request $request)

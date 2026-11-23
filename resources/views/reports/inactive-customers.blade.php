@@ -42,22 +42,28 @@
                                 <th>{{ __('Mobile') }}</th>
                                 <th>{{ __('Location') }}</th>
                                 <th>{{ __('Last Bill') }}</th>
+                                <th>{{ __('Days Inactive') }}</th>
                                 <th>{{ __('Created') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($customers as $customer)
+                            @php
+                                $lastBillAt = $customer->bills_max_created_at ? \Carbon\Carbon::parse($customer->bills_max_created_at) : $customer->created_at;
+                                $daysInactive = $lastBillAt ? (int) $lastBillAt->diffInDays(now()) : null;
+                            @endphp
                             <tr>
                                 <td>{{ $customer->id }}</td>
                                 <td>{{ $customer->name }}</td>
                                 <td>{{ $customer->mobile ?? 'N/A' }}</td>
                                 <td>{{ $customer->location ?? 'N/A' }}</td>
-                                <td>{{ $customer->bills->first()?->report_date?->format('Y-m-d') ?? 'N/A' }}</td>
+                                <td>{{ $lastBillAt?->format('Y-m-d') ?? 'N/A' }}</td>
+                                <td>{{ $daysInactive !== null ? $daysInactive . ' ' . __('days') : 'N/A' }}</td>
                                 <td>{{ $customer->created_at->format('Y-m-d') }}</td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="6" class="text-center text-muted py-4">{{ __('No inactive customers found') }}</td>
+                                <td colspan="7" class="text-center text-muted py-4">{{ __('No inactive customers found') }}</td>
                             </tr>
                             @endforelse
                         </tbody>

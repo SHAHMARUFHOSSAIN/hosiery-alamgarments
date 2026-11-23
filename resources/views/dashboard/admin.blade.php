@@ -181,8 +181,6 @@
                                 <th class="text-end">{{ __('Total Sales') }}</th>
                                 <th class="text-end">{{ __('Bills') }}</th>
                                 <th class="text-end">{{ __('Discount') }}</th>
-                                <th class="text-end">{{ __('Rep Discount') }}</th>
-                                <th class="text-end">{{ __('Total Disc') }}</th>
                                 <th class="text-end">{{ __('Avg Bill') }}</th>
                                 <th>{{ __('Performance') }}</th>
                             </tr>
@@ -194,8 +192,6 @@
                                 <td class="fw-semibold">{{ $user['name'] }}</td>
                                 <td class="text-end fw-bold">{{ format_currency($user['sales']) }}</td>
                                 <td class="text-end">{{ $user['bills'] }}</td>
-                                <td class="text-end text-danger">{{ format_currency($user['discount']) }}</td>
-                                <td class="text-end text-danger">{{ format_currency($user['report_discount'] ?? 0) }}</td>
                                 <td class="text-end fw-bold text-danger">{{ format_currency($user['discount'] + ($user['report_discount'] ?? 0)) }}</td>
                                 <td class="text-end">{{ format_currency($user['bills'] > 0 ? $user['sales'] / $user['bills'] : 0) }}</td>
                                 <td style="width: 200px;">

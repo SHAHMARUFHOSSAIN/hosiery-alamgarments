@@ -25,12 +25,17 @@
         ['at_risk', __('At Risk'), 'warning', 'bi-exclamation-triangle'],
         ['high_value', __('High Value'), 'primary', 'bi-star'],
     ] as [$key, $label, $color, $icon])
+    @php
+        $segmentUrl = route('crm.geo.locations', array_merge(request()->except(['page', 'quality']), ['quality' => $key]));
+    @endphp
     <div class="col-6 col-lg-3 col-xl-2">
-        <div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <p class="text-muted small mb-1"><i class="bi {{ $icon }}"></i> {{ $label }}</p>
-            <h3 class="fw-bold mb-0">{{ format_number($segments[$key] ?? 0) }}</h3>
-            <small class="text-muted">{{ $total ? format_number(($segments[$key] ?? 0) / $total * 100, 1) : 0 }}% {{ __('of customers') }}</small>
-        </div></div>
+        <a href="{{ $segmentUrl }}" class="text-decoration-none text-reset d-block h-100">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <p class="text-muted small mb-1"><i class="bi {{ $icon }}"></i> {{ $label }}</p>
+                <h3 class="fw-bold mb-0">{{ format_number($segments[$key] ?? 0) }}</h3>
+                <small class="text-muted">{{ $total ? format_number(($segments[$key] ?? 0) / $total * 100, 1) : 0 }}% {{ __('of customers') }}</small>
+            </div></div>
+        </a>
     </div>
     @endforeach
     <div class="col-6 col-lg-3 col-xl-2">

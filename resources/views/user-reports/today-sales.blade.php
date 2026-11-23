@@ -201,8 +201,8 @@
                 <tr>
                     <td colspan="3"><strong>{{ __('Total') }}</strong></td>
                     <td class="text-end"><strong>{{ format_currency($grossAmount) }}</strong></td>
-                    <td class="text-end"><strong>{{ format_currency($todayBills->sum('discount')) }}</strong></td>
-                    <td class="text-end"><strong>{{ format_currency($grossAmount - $todayBills->sum('discount')) }}</strong></td>
+                    <td class="text-end"><strong>{{ format_currency($billDiscount) }}</strong></td>
+                    <td class="text-end"><strong>{{ format_currency(max(0, $grossAmount - $billDiscount)) }}</strong></td>
                     <td></td>
                 </tr>
             </tfoot>
@@ -230,17 +230,24 @@
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">{{ __('Total Discount Amount') }} <span class="text-danger">*</span></label>
+                        <label class="form-label">{{ __('Bill Discount') }}</label>
+                        <div class="input-group">
+                            <span class="input-group-text">৳</span>
+                            <input type="text" class="form-control" value="{{ format_number($billDiscount, 2) }}" readonly>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ __('Rep/Closing Discount') }} <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <span class="input-group-text">৳</span>
                             <input type="number" step="0.01" name="discount_amt" id="discountAmt" class="form-control"
-                                   value="0" min="0" max="{{ $grossAmount }}" required>
+                                   value="0" min="0" max="{{ max(0, $grossAmount - $billDiscount) }}" required>
                         </div>
-                        <div class="form-text">{{ __('Deduct this from Gross Sales to get Final Sales Amount.') }}</div>
+                        <div class="form-text">{{ __('Additional closing discount. Final = Gross - Bill Discount - Rep Discount.') }}</div>
                     </div>
                     <div class="alert alert-info mb-0">
                         <strong>{{ __('Final Sales Amount:') }}</strong>
-                        <span id="finalAmountDisplay">{{ format_currency($grossAmount) }}</span>
+                        <span id="finalAmountDisplay">{{ format_currency(max(0, $grossAmount - $billDiscount)) }}</span>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -263,11 +270,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const discountInput = document.getElementById('discountAmt');
     const finalDisplay = document.getElementById('finalAmountDisplay');
     const grossAmount = {{ $grossAmount }};
+    const billDiscount = {{ $billDiscount }};
 
     if (discountInput && finalDisplay) {
         function updateFinal() {
             const discount = parseFloat(discountInput.value) || 0;
-            const finalAmt = Math.max(0, grossAmount - discount);
+            const finalAmt = Math.max(0, grossAmount - billDiscount - discount);
             finalDisplay.textContent = '\u09f3' + finalAmt.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
         }
 

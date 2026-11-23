@@ -44,19 +44,25 @@ class TodayReportController extends Controller
                 ->where('status', 'closed')
                 ->latest('report_date')
                 ->first();
+            $dayClosedReport = TodaySalesReport::where('user_id', $user->id)
+                ->where('report_date', $today)
+                ->where('status', 'closed')
+                ->first();
+            $reportDiscount = (float) ($dayClosedReport->discount_amt ?? 0);
 
             return [
                 'user' => $user,
                 'total_bills' => $totalBills,
                 'gross_amount' => $grossAmount,
                 'bill_discount' => $billDiscount,
+                'report_discount' => $reportDiscount,
                 'cash_amount' => $cashAmt,
                 'cheque_amount' => $chequeAmt,
                 'tt_amount' => $ttAmt,
                 'ref_card_amount' => $refCardAmt,
                 'total_received' => $totalReceived,
                 'due_amount' => $dueAmt,
-                'net_amount' => $grossAmount - $billDiscount,
+                'net_amount' => $grossAmount - $billDiscount - $reportDiscount,
                 'is_closed' => $closedReport && $closedReport->report_date->toDateString() === $today,
                 'closed_report' => $closedReport,
             ];
@@ -66,6 +72,7 @@ class TodayReportController extends Controller
             'total_bills' => $userReports->sum('total_bills'),
             'gross_amount' => $userReports->sum('gross_amount'),
             'bill_discount' => $userReports->sum('bill_discount'),
+            'report_discount' => $userReports->sum('report_discount'),
             'total_received' => $userReports->sum('total_received'),
             'cash_amount' => $userReports->sum('cash_amount'),
             'cheque_amount' => $userReports->sum('cheque_amount'),

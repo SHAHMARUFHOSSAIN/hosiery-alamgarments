@@ -65,16 +65,8 @@
     <div class="col-md-3">
         <div class="card border-0 shadow-sm">
             <div class="card-body text-center">
-                <h6 class="text-muted mb-1">{{ __('Discount') }}</h6>
-                <h3 class="text-danger mb-0">{{ format_currency($totalDiscount) }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center">
-                <h6 class="text-muted mb-1">{{ __('Rep Discount') }}</h6>
-                <h3 class="text-danger mb-0">{{ format_currency($repDiscount ?? 0) }}</h3>
+                <h6 class="text-muted mb-1">{{ __('Bill/Rep Discount') }}</h6>
+                <h3 class="text-danger mb-0">{{ format_currency(($totalDiscount ?? 0) + ($repDiscount ?? 0)) }}</h3>
             </div>
         </div>
     </div>
@@ -90,7 +82,7 @@
         <div class="card border-0 shadow-sm">
             <div class="card-body text-center">
                 <h6 class="text-muted mb-1">{{ __('Net Amount') }}</h6>
-                <h3 class="text-success mb-0">{{ format_currency($grossAmount - $totalDiscount) }}</h3>
+                <h3 class="text-success mb-0">{{ format_currency($grossAmount - ($totalDiscount ?? 0) - ($repDiscount ?? 0)) }}</h3>
             </div>
         </div>
     </div>

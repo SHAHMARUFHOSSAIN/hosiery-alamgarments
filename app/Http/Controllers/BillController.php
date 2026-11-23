@@ -6,6 +6,9 @@ use App\Helpers\VoucherHelper;
 use App\Models\Bill;
 use App\Models\Customer;
 use App\Models\Due;
+use App\Models\GeoDistrict;
+use App\Models\GeoDivision;
+use App\Models\GeoUpazila;
 use App\Models\MainBalance;
 use App\Models\Payment;
 use App\Models\Product;
@@ -120,8 +123,9 @@ class BillController extends Controller
         }
 
         $users = Auth::user()->isAdmin() ? User::where('role', 'user')->orderBy('name')->get(['id', 'name']) : collect();
+        $divisions = GeoDivision::orderBy('name')->get(['id', 'name']);
 
-        return view('bills.create', compact('closedDates', 'users'));
+        return view('bills.create', compact('closedDates', 'users', 'divisions'));
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
