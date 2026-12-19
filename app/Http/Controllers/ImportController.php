@@ -6,6 +6,7 @@ use App\Imports\BillImport;
 use App\Imports\CustomerImport;
 use App\Models\ImportLog;
 use App\Models\User;
+use App\Services\CustomerMergeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -117,6 +118,7 @@ class ImportController extends Controller
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
             'import_type' => 'required|in:customers,bills',
             'import_date' => 'nullable|date',
+            'user_id' => 'nullable|exists:users,id',
         ]);
 
         $path = $request->file('file')->store('imports');
@@ -173,6 +175,9 @@ class ImportController extends Controller
                 'path' => $path,
                 'import_type' => $importType,
                 'import_date' => $request->import_date ?? now()->toDateString(),
+                'user_id' => Auth::user()->isAdmin() && $request->filled('user_id')
+                    ? (int) $request->user_id
+                    : (int) Auth::id(),
                 'headings' => $headings,
                 'valid_rows' => $validRows,
                 'error_rows' => $errorRows,
@@ -217,7 +222,13 @@ class ImportController extends Controller
         $headings = $preview['headings'] ?? [];
 
         $importer = $importType === 'customers' ? new CustomerImport : new BillImport;
-        $userId = Auth::id();
+        $userId = (int) ($preview['user_id'] ?? Auth::id());
+        if (Auth::user()->isAdmin() && User::whereKey($userId)->doesntExist()) {
+            $userId = (int) Auth::id();
+        }
+        if (!Auth::user()->isAdmin()) {
+            $userId = (int) Auth::id();
+        }
 
         $sampleData = array_slice($validRows, 0, 50);
 
@@ -264,6 +275,8 @@ class ImportController extends Controller
             }
         }
 
+        $mergeResult = app(CustomerMergeService::class)->mergeAllDuplicates($userId);
+
         $log->update([
             'inserted_rows' => $inserted,
             'updated_rows' => $updated,
@@ -282,6 +295,7 @@ class ImportController extends Controller
             'inserted' => $inserted,
             'updated' => $updated,
             'skipped' => $skipped,
+            'merged_duplicates' => $mergeResult['deleted'],
             'errors' => $errors,
         ]);
     }

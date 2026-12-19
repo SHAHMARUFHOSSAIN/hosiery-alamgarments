@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CustomerIdentity;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,8 @@ class Customer extends Model
     protected $fillable = [
         'name',
         'mobile',
+        'name_key',
+        'mobile_key',
         'location',
         'geo_division_id',
         'geo_district_id',
@@ -34,6 +37,14 @@ class Customer extends Model
             'latitude' => 'float',
             'longitude' => 'float',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Customer $customer) {
+            $customer->name_key = CustomerIdentity::nameKey($customer->name);
+            $customer->mobile_key = CustomerIdentity::mobileKey($customer->mobile);
+        });
     }
 
     public function creator(): BelongsTo

@@ -65,9 +65,8 @@ class BillImport
         $mobile = $row['customer_mobile'] ?? null;
         $name = $row['customer_name'] ?? 'Unknown';
 
-        $customer = $mobile
-            ? Customer::where('mobile', $mobile)->first()
-            : null;
+        $merger = app(\App\Services\CustomerMergeService::class);
+        $customer = $merger->findDuplicateFor($name, $mobile, null, $userId);
 
         if (!$customer) {
             $customer = Customer::create([
@@ -77,25 +76,40 @@ class BillImport
             ]);
         }
 
+        $reportDate = $this->normalizeDate($row['report_date'] ?? null) ?? $importDate ?? now()->toDateString();
+        $billNo = trim((string) ($row['bill_no'] ?? ''));
+
+        $existingBill = Bill::query()
+            ->where('user_id', $userId)
+            ->where('bill_no', $billNo)
+            ->where('customer_id', $customer->id)
+            ->whereDate('report_date', $reportDate)
+            ->first();
+
+        if ($existingBill) {
+            return ['action' => 'skipped', 'id' => $existingBill->id, 'reason' => 'Bill already exists for same bill no, customer and date'];
+        }
+
         $bill = Bill::create([
-            'bill_no' => $row['bill_no'],
+            'bill_no' => $billNo,
             'customer_id' => $customer->id,
-            'shop_name' => $row['shop_name'] ?? null,
+            'shop_name' => $row['shop_name'] ?? $customer->location,
             'bill_man' => $row['bill_man'] ?? null,
             'bill_amount' => $row['bill_amount'],
             'discount' => $row['discount'] ?? 0,
-            'report_date' => $row['report_date'] ?? $importDate ?? now()->toDateString(),
+            'report_date' => $reportDate,
             'user_id' => $userId,
         ]);
 
-        $paymentType = $row['payment_type'] ?? 'cash';
-        $paymentAmount = $row['payment_amount'] ?? 0;
-        $netAmount = (float) $bill->bill_amount - (float) $bill->discount;
+        $paymentType = strtolower(trim((string) ($row['payment_type'] ?? 'cash')));
+        $paymentAmount = (float) ($row['payment_amount'] ?? 0);
+        $netAmount = (float) $bill->bill_amount - (float) ($bill->discount ?? 0);
         $totalReceived = 0;
         $mainBalanceAmount = 0;
+        $dueDate = $this->normalizeDate($row['due_date'] ?? null) ?? now()->addDays(7)->toDateString();
 
         if ($paymentType === 'check') {
-            $checkAmount = $row['check_amount'] ?? 0;
+            $checkAmount = (float) ($row['check_amount'] ?? 0);
             if ($checkAmount > 0) {
                 Payment::create([
                     'bill_id' => $bill->id,
@@ -103,14 +117,24 @@ class BillImport
                     'amount' => $checkAmount,
                     'check_no' => $row['check_no'] ?? null,
                     'bank_name' => $row['bank_name'] ?? null,
-                    'check_date' => $row['check_date'] ?? null,
+                    'check_date' => $this->normalizeDate($row['check_date'] ?? null),
                     'check_amount' => $checkAmount,
                     'status' => 'pending',
                 ]);
                 $totalReceived += $checkAmount;
             }
+            if ($paymentAmount > 0) {
+                Payment::create([
+                    'bill_id' => $bill->id,
+                    'payment_type' => 'cash',
+                    'amount' => $paymentAmount,
+                    'status' => 'encashed',
+                ]);
+                $totalReceived += $paymentAmount;
+                $mainBalanceAmount += $paymentAmount;
+            }
         } elseif ($paymentType === 'card') {
-            $cardAmount = $row['card_amount'] ?? $paymentAmount;
+            $cardAmount = (float) ($row['card_amount'] ?? max(0, $netAmount - $paymentAmount));
             if ($paymentAmount > 0) {
                 Payment::create([
                     'bill_id' => $bill->id,
@@ -129,13 +153,13 @@ class BillImport
                     'card_reference' => $row['card_reference'] ?? null,
                     'card_location' => $row['card_location'] ?? null,
                     'card_amount' => $cardAmount,
-                    'card_date' => $row['card_date'] ?? null,
+                    'card_date' => $this->normalizeDate($row['card_date'] ?? null),
                     'status' => 'pending',
                 ]);
                 $totalReceived += $cardAmount;
             }
         } elseif ($paymentType === 'tt') {
-            $ttAmount = $row['tt_amount'] ?? $paymentAmount;
+            $ttAmount = (float) ($row['tt_amount'] ?? $paymentAmount);
             Payment::create([
                 'bill_id' => $bill->id,
                 'payment_type' => 'tt',
@@ -143,7 +167,7 @@ class BillImport
                 'tt_bank_name' => $row['tt_bank_name'] ?? null,
                 'tt_account_no' => $row['tt_account_no'] ?? null,
                 'tt_amount' => $ttAmount,
-                'tt_date' => $row['tt_date'] ?? null,
+                'tt_date' => $this->normalizeDate($row['tt_date'] ?? null),
                 'status' => 'encashed',
             ]);
             $totalReceived += $ttAmount;
@@ -164,17 +188,18 @@ class BillImport
                 'payment_type' => 'due',
                 'amount' => max(0, $netAmount - $paymentAmount),
                 'status' => 'pending',
-                'due_date' => $row['due_date'] ?? null,
+                'due_date' => $dueDate,
             ]);
         } else {
+            $cash = $paymentAmount > 0 ? $paymentAmount : $netAmount;
             Payment::create([
                 'bill_id' => $bill->id,
                 'payment_type' => 'cash',
-                'amount' => $paymentAmount,
+                'amount' => $cash,
                 'status' => 'encashed',
             ]);
-            $totalReceived += $paymentAmount;
-            $mainBalanceAmount += $paymentAmount;
+            $totalReceived += $cash;
+            $mainBalanceAmount += $cash;
         }
 
         if ($mainBalanceAmount > 0) {
@@ -187,7 +212,7 @@ class BillImport
                 'type' => 'credit',
                 'invoice_no' => $bill->bill_no,
                 'party_name' => $customer->name,
-                'note' => 'Bill: ৳' . number_format($netAmount, 2) . ' | Received: ' . $paymentType,
+                'note' => 'Bill: ৳' . number_format($netAmount, 2) . ' | Received: ' . $paymentType . ($paymentAmount > 0 ? ' | Cash: ' . $paymentAmount : ''),
                 'user_id' => $userId,
                 'branch_id' => $userId,
             ]);
@@ -200,12 +225,31 @@ class BillImport
                 'bill_id' => $bill->id,
                 'amount' => $dueAmount,
                 'original_amount' => $dueAmount,
-                'due_date' => $row['due_date'] ?? now()->addDays(7)->toDateString(),
+                'due_date' => $dueDate,
                 'status' => 'pending',
                 'created_by' => $userId,
             ]);
         }
 
         return ['action' => 'inserted', 'id' => $bill->id];
+    }
+
+    private function normalizeDate($value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_numeric($value)) {
+            try {
+                return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        }
+        try {
+            return \Carbon\Carbon::parse((string) $value)->toDateString();
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

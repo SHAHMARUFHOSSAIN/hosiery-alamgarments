@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\Customer;
+use App\Services\CustomerMergeService;
 
 class CustomerImport
 {
@@ -33,7 +34,8 @@ class CustomerImport
 
     public function upsert(array $row, int $userId): array
     {
-        $existing = Customer::where('mobile', $row['mobile'])->first();
+        $merger = app(CustomerMergeService::class);
+        $existing = $merger->findDuplicateFor($row['name'], $row['mobile'] ?? null, null, $userId);
 
         if ($existing) {
             $existing->update([

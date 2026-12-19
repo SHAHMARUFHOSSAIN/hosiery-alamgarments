@@ -8,6 +8,7 @@ use App\Models\GeoDivision;
 use App\Models\GeoUpazila;
 use App\Models\PreviousDue;
 use App\Models\User;
+use App\Services\CustomerMergeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class CustomerController extends Controller
             }
         } else {
             $users = User::where('role', 'user')->get(['id', 'name']);
+            $query->where('created_by', Auth::id());
         }
 
         if ($request->filled('location')) {
@@ -46,7 +48,11 @@ class CustomerController extends Controller
         $customers = $query->orderBy('id', 'desc')->paginate(30);
         $customers->appends($request->only('search', 'user_id', 'location'));
 
-        $locations = Customer::distinct()->orderBy('location')->pluck('location')->filter()->values();
+        $locationQuery = Customer::query()->when(!Auth::user()->isAdmin(), fn ($q) => $q->where('created_by', Auth::id()));
+        if (Auth::user()->isAdmin() && $request->filled('user_id')) {
+            $locationQuery->where('created_by', $request->user_id);
+        }
+        $locations = $locationQuery->distinct()->orderBy('location')->pluck('location')->filter()->values();
 
         $totalCustomers = Customer::query();
         if (Auth::user()->isAdmin()) {
@@ -76,11 +82,17 @@ class CustomerController extends Controller
     public function search(Request $request): JsonResponse
     {
         $term = $request->term;
+        $mobileKey = \App\Support\CustomerIdentity::mobileKey($term);
 
-        $customers = Customer::where(function ($q) use ($term) {
-            $q->where('name', 'like', "%{$term}%")
-                ->orWhere('mobile', 'like', "%{$term}%");
-        })
+        $customers = Customer::query()
+            ->when(!Auth::user()->isAdmin(), fn ($q) => $q->where('created_by', Auth::id()))
+            ->where(function ($q) use ($term, $mobileKey) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('mobile', 'like', "%{$term}%");
+                if ($mobileKey !== '') {
+                    $q->orWhere('mobile_key', 'like', "%{$mobileKey}%");
+                }
+            })
             ->limit(10)
             ->get(['id', 'name', 'mobile', 'location']);
 
@@ -101,21 +113,46 @@ class CustomerController extends Controller
             'opening_balance' => 'nullable|numeric|min:0',
         ]));
 
-        $openingBalance = $validated['opening_balance'] ?? 0;
-        $validated['created_by'] = Auth::id();
+        $openingBalance = (float) ($validated['opening_balance'] ?? 0);
+        $ownerId = Auth::id();
+        $validated['created_by'] = $ownerId;
         $validated['opening_balance'] = $openingBalance;
         $validated = $this->normalizeGeoLocation($validated);
 
-        $customer = Customer::create($validated);
+        $merger = app(CustomerMergeService::class);
+        $existing = $merger->findDuplicateFor($validated['name'], $validated['mobile'] ?? null, null, $ownerId);
 
-        $this->syncPreviousDue($customer, $openingBalance);
+        if ($existing) {
+            $updates = [];
+            foreach (['location', 'geo_division_id', 'geo_district_id', 'geo_upazila_id', 'address', 'latitude', 'longitude'] as $field) {
+                if (($existing->{$field} === null || $existing->{$field} === '') && !empty($validated[$field])) {
+                    $updates[$field] = $validated[$field];
+                }
+            }
+            if ($openingBalance > 0) {
+                $updates['opening_balance'] = (float) $existing->opening_balance + $openingBalance;
+            }
+            if (!empty($updates)) {
+                $existing->update($updates);
+            }
+            $customer = $existing->fresh();
+            $this->syncPreviousDue($customer, (float) $customer->opening_balance);
+            $message = 'Duplicate customer found (same name & mobile). Existing customer merged/used.';
+        } else {
+            $customer = Customer::create($validated);
+            $this->syncPreviousDue($customer, $openingBalance);
+            $message = 'Customer created successfully';
+        }
+
+        $merger->mergeAllDuplicates($ownerId);
+        $customer = $merger->findDuplicateFor($validated['name'], $validated['mobile'] ?? null, null, $ownerId) ?? $customer->fresh();
 
         if ($request->expectsJson()) {
             return response()->json($customer);
         }
 
         return redirect()->route('customers.index')
-            ->with('success', 'Customer created successfully');
+            ->with('success', $message);
     }
 
     public function show(Request $request, Customer $customer): View
@@ -134,6 +171,8 @@ class CustomerController extends Controller
         }
         if (Auth::user()->isAdmin() && $request->filled('user_id')) {
             $billQuery->where('user_id', $request->user_id);
+        } elseif (!Auth::user()->isAdmin()) {
+            $billQuery->where('user_id', Auth::id());
         }
 
         $totalBuy = (clone $billQuery)->sum('bill_amount');
@@ -149,6 +188,8 @@ class CustomerController extends Controller
         }
         if (Auth::user()->isAdmin() && $request->filled('user_id')) {
             $dueQuery->where('created_by', $request->user_id);
+        } elseif (!Auth::user()->isAdmin()) {
+            $dueQuery->where('created_by', Auth::id());
         }
 
         $pendingDues = $dueQuery->where('status', 'pending')->get();
@@ -178,9 +219,20 @@ class CustomerController extends Controller
         ]));
 
         $validated = $this->normalizeGeoLocation($validated);
-        $customer->update($validated);
+        $ownerId = (int) $customer->created_by;
 
-        $this->syncPreviousDue($customer, $validated['opening_balance'] ?? 0);
+        $merger = app(CustomerMergeService::class);
+        $duplicate = $merger->findDuplicateFor($validated['name'], $validated['mobile'] ?? null, $customer->id, $ownerId);
+
+        $customer->update($validated);
+        $this->syncPreviousDue($customer, (float) ($validated['opening_balance'] ?? 0));
+
+        if ($duplicate) {
+            $customer = $merger->mergeInto($duplicate->id, $customer->id);
+            $this->syncPreviousDue($customer, (float) $customer->opening_balance);
+        }
+
+        $merger->mergeAllDuplicates($ownerId);
 
         return redirect()->route('customers.index', array_filter([
             'page' => $request->input('page', 1),
@@ -252,7 +304,7 @@ class CustomerController extends Controller
                     'amount' => $amount,
                     'original_amount' => $amount,
                     'notes' => 'Auto-created from opening balance',
-                    'created_by' => Auth::id(),
+                    'created_by' => $customer->created_by,
                 ]
             );
         } else {
@@ -289,6 +341,8 @@ class CustomerController extends Controller
 
     private function authorizeCustomer(Customer $customer): void
     {
-        // Everyone can view, edit, delete any customer
+        if (!Auth::user()->isAdmin() && (int) $customer->created_by !== (int) Auth::id()) {
+            abort(403, 'Unauthorized action.');
+        }
     }
 }

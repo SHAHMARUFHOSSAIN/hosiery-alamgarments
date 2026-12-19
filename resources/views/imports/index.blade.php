@@ -36,6 +36,17 @@
                                     <option value="bills">{{ __('Bills') }}</option>
                                 </select>
                             </div>
+                            @if(auth()->user()->isAdmin())
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Import For User') }} <span class="text-danger">*</span></label>
+                                <select name="user_id" id="importUserId" class="form-select" required>
+                                    @foreach($users as $u)
+                                    <option value="{{ $u->id }}" {{ (int) $u->id === (int) auth()->id() ? 'selected' : '' }}>{{ $u->name }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">{{ __('Data will be saved under this user account and shown in that branch.') }}</div>
+                            </div>
+                            @endif
                             <div class="mb-3">
                                 <label class="form-label">{{ __('Import Date') }}</label>
                                 <input type="date" name="import_date" id="importDate" class="form-control"
@@ -75,9 +86,10 @@
                     <div class="card-body small">
                         <ul class="mb-0 ps-3">
                             <li class="mb-1">{{ __('First row must contain column headings.') }}</li>
-                            <li class="mb-1"><strong>{{ __('Customers:') }}</strong> {{ __('Name and Mobile are required. Existing customers are matched by') }} <strong>{{ __('Mobile') }}</strong> {{ __('and updated.') }}</li>
-                            <li class="mb-1"><strong>{{ __('Bills:') }}</strong> {{ __('Bill No, Customer Name/Mobile, Bill Amount, and Payment Type are required. Existing bills are matched by') }} <strong>{{ __('Bill No') }}</strong> {{ __('and updated.') }}</li>
-                            <li class="mb-1">{{ __('New customers are auto-created from Bill imports if not found.') }}</li>
+                            <li class="mb-1"><strong>{{ __('Customers:') }}</strong> {{ __('Name and Mobile are required. Existing customers are matched by') }} <strong>{{ __('Name + Mobile') }}</strong> {{ __('and updated/merged.') }}</li>
+                            <li class="mb-1"><strong>{{ __('Bills:') }}</strong> {{ __('Bill No, Customer Name/Mobile, Bill Amount, and Payment Type are required. Same bill no, customer, and date is skipped to prevent duplicates.') }}</li>
+                            <li class="mb-1">{{ __('New customers are auto-created from Bill imports if not found. Imported bills are saved in the regular Bills, Dues, Payments, and Main Balance records.') }}</li>
+                            <li class="mb-1">{{ __('Each user sees only their own imported customers, bills, dues, and accounts.') }}</li>
                             <li class="mb-1">{{ __('All imports are logged for audit purposes.') }}</li>
                         </ul>
                     </div>
@@ -610,6 +622,9 @@ document.addEventListener('DOMContentLoaded', function () {
             html += '<div class="col-auto"><div class="p-3 bg-success bg-opacity-10 rounded"><strong class="d-block fs-4 text-success">' + d.inserted + '</strong><small>Inserted</small></div></div>';
             html += '<div class="col-auto"><div class="p-3 bg-info bg-opacity-10 rounded"><strong class="d-block fs-4 text-info">' + d.updated + '</strong><small>Updated</small></div></div>';
             html += '<div class="col-auto"><div class="p-3 bg-warning bg-opacity-10 rounded"><strong class="d-block fs-4 text-warning">' + d.skipped + '</strong><small>Skipped</small></div></div>';
+            if (d.merged_duplicates > 0) {
+                html += '<div class="col-auto"><div class="p-3 bg-secondary bg-opacity-10 rounded"><strong class="d-block fs-4 text-secondary">' + d.merged_duplicates + '</strong><small>Duplicates merged</small></div></div>';
+            }
             html += '</div>';
 
             resultBody.innerHTML = html;
