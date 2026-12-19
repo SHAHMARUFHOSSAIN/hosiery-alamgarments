@@ -36,11 +36,12 @@ class CustomerImport
     {
         $merger = app(CustomerMergeService::class);
         $existing = $merger->findDuplicateFor($row['name'], $row['mobile'] ?? null, null, $userId);
+        $location = trim((string) ($row['location'] ?? ''));
 
         if ($existing) {
             $existing->update([
                 'name' => $row['name'],
-                'location' => $row['location'] ?? $existing->location,
+                'location' => $location !== '' ? $location : $existing->location,
             ]);
             return ['action' => 'updated', 'id' => $existing->id];
         }
@@ -48,7 +49,7 @@ class CustomerImport
         $customer = Customer::create([
             'name' => $row['name'],
             'mobile' => $row['mobile'],
-            'location' => $row['location'] ?? null,
+            'location' => $location !== '' ? $location : null,
             'created_by' => $userId,
         ]);
 

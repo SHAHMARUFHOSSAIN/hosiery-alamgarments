@@ -14,7 +14,7 @@ class BillImport
     public function headings(): array
     {
         return [
-            'bill_no', 'customer_name', 'customer_mobile', 'shop_name', 'bill_man',
+            'bill_no', 'customer_name', 'customer_mobile', 'location', 'shop_name', 'bill_man',
             'bill_amount', 'discount', 'payment_type', 'payment_amount',
             'due_date', 'report_date',
             'card_reference', 'card_location', 'card_amount', 'card_date',
@@ -26,7 +26,7 @@ class BillImport
     public function expectedHeadings(): array
     {
         return [
-            'Bill No', 'Customer Name', 'Customer Mobile', 'Shop Name', 'Bill Man',
+            'Bill No', 'Customer Name', 'Customer Mobile', 'Location', 'Shop Name', 'Bill Man',
             'Bill Amount', 'Discount', 'Payment Type', 'Payment Amount',
             'Due Date', 'Report Date',
             'Card Reference', 'Card Location', 'Card Amount', 'Card Date',
@@ -64,6 +64,7 @@ class BillImport
     {
         $mobile = $row['customer_mobile'] ?? null;
         $name = $row['customer_name'] ?? 'Unknown';
+        $location = trim((string) ($row['location'] ?? $row['customer_location'] ?? ''));
 
         $merger = app(\App\Services\CustomerMergeService::class);
         $customer = $merger->findDuplicateFor($name, $mobile, null, $userId);
@@ -72,8 +73,11 @@ class BillImport
             $customer = Customer::create([
                 'name' => $name,
                 'mobile' => $mobile,
+                'location' => $location !== '' ? $location : null,
                 'created_by' => $userId,
             ]);
+        } elseif ($location !== '' && trim((string) $customer->location) === '') {
+            $customer->update(['location' => $location]);
         }
 
         $reportDate = $this->normalizeDate($row['report_date'] ?? null) ?? $importDate ?? now()->toDateString();
