@@ -56,7 +56,7 @@
                                 <label class="form-label">{{ __('Excel File') }} <span class="text-danger">*</span></label>
                                 <input type="file" name="file" id="fileInput" class="form-control"
                                        accept=".xlsx,.xls,.csv" required>
-                                <div class="form-text">{{ __('Supported: .xlsx, .xls, .csv (Max 10MB)') }}</div>
+                                <div class="form-text">{{ __('Supported: .xlsx, .xls, .csv (Max 50MB)') }}</div>
                             </div>
                             <div class="d-grid gap-2">
                                 <button type="submit" id="previewBtn" class="btn btn-primary">
@@ -451,6 +451,35 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let previewData = null;
 
+    function parseJsonResponse(r) {
+        return r.text().then(function (text) {
+            var data = null;
+            try {
+                data = text ? JSON.parse(text) : {};
+            } catch (e) {
+                data = null;
+            }
+            return { ok: r.ok, status: r.status, data: data };
+        });
+    }
+
+    function extractErrorMessage(resp, fallback) {
+        if (resp.data) {
+            if (resp.data.error) return resp.data.error;
+            if (resp.data.errors) {
+                var firstKey = Object.keys(resp.data.errors)[0];
+                if (firstKey && resp.data.errors[firstKey].length > 0) {
+                    return resp.data.errors[firstKey][0];
+                }
+            }
+            if (resp.data.message) return resp.data.message;
+        }
+        if (resp.status === 413) return 'File is too large for the server upload limit (HTTP 413).';
+        if (resp.status === 419) return 'Your session expired (HTTP 419). Please refresh the page and try again.';
+        if (resp.status === 504) return 'Server timed out while processing the file (HTTP 504).';
+        return fallback + ' (HTTP ' + resp.status + ')';
+    }
+
     importForm.addEventListener('submit', function (e) {
         e.preventDefault();
         previewData = null;
@@ -467,25 +496,29 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch('{{ route("imports.preview") }}', {
             method: 'POST',
             body: formData,
-            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
+            credentials: 'same-origin',
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
         })
-        .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+        .then(parseJsonResponse)
         .then(function (resp) {
             loadingArea.style.display = 'none';
             previewBtn.disabled = false;
 
-            if (resp.status !== 200) {
-                alert('Error: ' + (resp.data.error || 'Failed to parse file'));
+            if (resp.status !== 200 || !resp.data) {
+                alert('Error: ' + extractErrorMessage(resp, 'Failed to parse file'));
                 return;
             }
 
             previewData = resp.data;
             renderPreview(resp.data);
         })
-        .catch(function () {
+        .catch(function (err) {
             loadingArea.style.display = 'none';
             previewBtn.disabled = false;
-            alert('Network error. Please try again.');
+            alert('Network error: ' + (err && err.message ? err.message : 'Please try again.'));
         });
     });
 
@@ -589,21 +622,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
         fetch('{{ route("imports.confirm") }}', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
             }
         })
-        .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+        .then(parseJsonResponse)
         .then(function (resp) {
             loadingArea.style.display = 'none';
-            previewArea.style.display = 'none';
-            errorArea.style.display = 'none';
 
-            if (resp.status !== 200) {
-                alert('Import failed: ' + (resp.data.error || 'Unknown error'));
+            if (resp.status !== 200 || !resp.data) {
+                previewFooter.style.display = 'block';
+                alert('Import failed: ' + extractErrorMessage(resp, 'Unknown error'));
                 return;
             }
+
+            previewArea.style.display = 'none';
+            errorArea.style.display = 'none';
 
             var d = resp.data;
             var html = '';
@@ -631,9 +668,10 @@ document.addEventListener('DOMContentLoaded', function () {
             resultArea.style.display = 'block';
             document.getElementById('new-import-tab').scrollIntoView({ behavior: 'smooth' });
         })
-        .catch(function () {
+        .catch(function (err) {
             loadingArea.style.display = 'none';
-            alert('Network error during import.');
+            previewFooter.style.display = 'block';
+            alert('Network error during import: ' + (err && err.message ? err.message : 'Please try again.'));
         });
     });
 
