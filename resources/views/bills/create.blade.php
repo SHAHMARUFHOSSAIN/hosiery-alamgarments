@@ -82,10 +82,6 @@
                             @enderror
                         </div>
                         <div class="col-md-6">
-                            <label for="shop_name" class="form-label">{{ __('Shop Name') }}</label>
-                            <input type="text" name="shop_name" id="shop_name" class="form-control" value="{{ old('shop_name') }}">
-                        </div>
-                        <div class="col-md-6">
                             <label for="bill_man" class="form-label">{{ __('Bill Man') }}</label>
                             <input type="text" name="bill_man" id="bill_man" class="form-control" value="{{ old('bill_man') }}">
                         </div>

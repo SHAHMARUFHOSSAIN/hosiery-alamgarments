@@ -393,12 +393,11 @@ class ImportController extends Controller
             $sheet->setCellValue('B2', 'John Doe');
             $sheet->setCellValue('C2', '01712345678');
             $sheet->setCellValue('D2', 'Dhaka');
-            $sheet->setCellValue('E2', 'Shop Name');
-            $sheet->setCellValue('F2', 'Bill Man');
-            $sheet->setCellValue('G2', 1000);
-            $sheet->setCellValue('H2', 0);
-            $sheet->setCellValue('I2', 'cash');
-            $sheet->setCellValue('J2', 1000);
+            $sheet->setCellValue('E2', 'Bill Man');
+            $sheet->setCellValue('F2', 1000);
+            $sheet->setCellValue('G2', 0);
+            $sheet->setCellValue('H2', 'cash');
+            $sheet->setCellValue('I2', 1000);
         }
 
         $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');

@@ -54,7 +54,8 @@ class BillController extends Controller
                   ->orWhere('bill_man', 'like', "%{$search}%")
                   ->orWhereHas('customer', function ($cq) use ($search) {
                       $cq->where('name', 'like', "%{$search}%")
-                         ->orWhere('mobile', 'like', "%{$search}%");
+                         ->orWhere('mobile', 'like', "%{$search}%")
+                         ->orWhere('location', 'like', "%{$search}%");
                   });
             });
         }
@@ -98,7 +99,8 @@ class BillController extends Controller
                   ->orWhere('bill_man', 'like', "%{$search}%")
                   ->orWhereHas('customer', function ($cq) use ($search) {
                       $cq->where('name', 'like', "%{$search}%")
-                         ->orWhere('mobile', 'like', "%{$search}%");
+                         ->orWhere('mobile', 'like', "%{$search}%")
+                         ->orWhere('location', 'like', "%{$search}%");
                   });
             });
         }
@@ -525,7 +527,6 @@ class BillController extends Controller
 
             $bill->update([
                 'bill_no' => $validated['bill_no'],
-                'shop_name' => $validated['shop_name'] ?? null,
                 'bill_man' => $validated['bill_man'] ?? null,
                 'report_date' => $validated['report_date'],
                 'bill_amount' => $validated['bill_amount'],

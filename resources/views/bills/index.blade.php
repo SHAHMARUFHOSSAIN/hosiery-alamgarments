@@ -47,7 +47,7 @@
         <form method="GET" class="row g-3">
             <div class="col-md-2">
                 <input type="text" name="search" class="form-control" 
-                       placeholder="{{ __('Search by customer, bill no, shop...') }}" 
+                       placeholder="{{ __('Search by customer, bill no, location...') }}" 
                        value="{{ request('search') }}">
             </div>
             <div class="col-md-2">
@@ -86,7 +86,6 @@
                     <th><a href="{{ route('bills.index', ['sort' => 'id', 'direction' => request('direction') == 'asc' ? 'desc' : 'asc']) }}" class="text-decoration-none">{{ __('ID') }} @if(request('sort') == 'id'){{ request('direction') == 'asc' ? '▲' : '▼' }}@endif</a></th>
                     <th><a href="{{ route('bills.index', ['sort' => 'bill_no', 'direction' => request('sort') == 'bill_no' && request('direction') == 'asc' ? 'desc' : 'asc']) }}" class="text-decoration-none">{{ __('Bill No') }} @if(request('sort') == 'bill_no'){{ request('direction') == 'asc' ? '▲' : '▼' }}@endif</a></th>
                     <th>{{ __('Customer') }}</th>
-                    <th><a href="{{ route('bills.index', ['sort' => 'shop_name', 'direction' => request('sort') == 'shop_name' && request('direction') == 'asc' ? 'desc' : 'asc']) }}" class="text-decoration-none">{{ __('Shop') }} @if(request('sort') == 'shop_name'){{ request('direction') == 'asc' ? '▲' : '▼' }}@endif</a></th>
                     <th>{{ __('Location') }}</th>
                     <th>{{ __('Mobile') }}</th>
                     <th><a href="{{ route('bills.index', ['sort' => 'bill_man', 'direction' => request('sort') == 'bill_man' && request('direction') == 'asc' ? 'desc' : 'asc']) }}" class="text-decoration-none">{{ __('Bill Man') }} @if(request('sort') == 'bill_man'){{ request('direction') == 'asc' ? '▲' : '▼' }}@endif</a></th>
@@ -123,7 +122,6 @@
                         @endif
                     </td>
                     <td>{{ $bill->customer->name ?? 'N/A' }}</td>
-                    <td>{{ $bill->shop_name ?? 'N/A' }}</td>
                     <td>{{ $bill->customer->location ?? 'N/A' }}</td>
                     <td>{{ $bill->customer->mobile ?? 'N/A' }}</td>
                     <td>{{ $bill->bill_man ?? 'N/A' }}</td>
@@ -183,7 +181,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="17" class="text-center py-3">{{ __('No bills found') }}</td></tr>
+                <tr><td colspan="16" class="text-center py-3">{{ __('No bills found') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

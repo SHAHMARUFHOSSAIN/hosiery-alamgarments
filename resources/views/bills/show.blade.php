@@ -219,7 +219,7 @@
                 <table class="table table-borderless">
                     <tr><th>{{ __('Bill No:') }}</th><td>{{ $bill->bill_no }}</td></tr>
                     <tr><th>{{ __('Customer:') }}</th><td><a href="{{ route('customers.show', $bill->customer) }}">{{ $bill->customer->name ?? __('N/A') }}</a></td></tr>
-                    <tr><th>{{ __('Shop:') }}</th><td>{{ $bill->shop_name ?? __('N/A') }}</td></tr>
+                    <tr><th>{{ __('Location:') }}</th><td>{{ $bill->customer->location ?? __('N/A') }}</td></tr>
                     <tr><th>{{ __('Bill Man:') }}</th><td>{{ $bill->bill_man ?? __('N/A') }}</td></tr>
                     <tr><th>{{ __('Amount:') }}</th><td class="fw-bold">{{ format_number($bill->bill_amount, 2) }}</td></tr>
                     @if($bill->billReturn && $bill->billReturn->amount > 0)

@@ -14,7 +14,7 @@ class BillImport
     public function headings(): array
     {
         return [
-            'bill_no', 'customer_name', 'customer_mobile', 'location', 'shop_name', 'bill_man',
+            'bill_no', 'customer_name', 'customer_mobile', 'location', 'bill_man',
             'bill_amount', 'discount', 'payment_type', 'payment_amount',
             'due_date', 'report_date',
             'card_reference', 'card_location', 'card_amount', 'card_date',
@@ -26,7 +26,7 @@ class BillImport
     public function expectedHeadings(): array
     {
         return [
-            'Bill No', 'Customer Name', 'Customer Mobile', 'Location', 'Shop Name', 'Bill Man',
+            'Bill No', 'Customer Name', 'Customer Mobile', 'Location', 'Bill Man',
             'Bill Amount', 'Discount', 'Payment Type', 'Payment Amount',
             'Due Date', 'Report Date',
             'Card Reference', 'Card Location', 'Card Amount', 'Card Date',
@@ -97,7 +97,6 @@ class BillImport
         $bill = Bill::create([
             'bill_no' => $billNo,
             'customer_id' => $customer->id,
-            'shop_name' => $row['shop_name'] ?? $customer->location,
             'bill_man' => $row['bill_man'] ?? null,
             'bill_amount' => $row['bill_amount'],
             'discount' => $row['discount'] ?? 0,

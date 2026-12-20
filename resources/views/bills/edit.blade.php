@@ -53,15 +53,6 @@
                     @enderror
                 </div>
                 <div class="col-md-6">
-                    <label for="shop_name" class="form-label">{{ __('Shop Name') }}</label>
-                    <input type="text" name="shop_name" id="shop_name" 
-                           class="form-control @error('shop_name') is-invalid @enderror" 
-                           value="{{ old('shop_name', $bill->shop_name) }}">
-                    @error('shop_name')
-                    <div class="text-danger small">{{ $message }}</div>
-                    @enderror
-                </div>
-                <div class="col-md-6">
                     <label for="bill_man" class="form-label">{{ __('Bill Man') }}</label>
                     <input type="text" name="bill_man" id="bill_man" 
                            class="form-control @error('bill_man') is-invalid @enderror" 
