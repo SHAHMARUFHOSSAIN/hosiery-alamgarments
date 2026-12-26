@@ -180,149 +180,157 @@ class BillController extends Controller
                 ->where('status', 'closed')
                 ->exists();
             if ($closedReport) {
-                return back()->withInput()->withErrors(['report_date' => 'Cannot create bill for this date. The sales report for ' . $validated['report_date'] . ' has already been closed. Contact admin for assistance.']);
+                $message = 'Cannot create bill for this date. The sales report for ' . $validated['report_date'] . ' has already been closed. Contact admin for assistance.';
+                if ($request->expectsJson() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $message], 422);
+                }
+                return back()->withInput()->withErrors(['report_date' => $message]);
             }
         }
 
-        $bill = Bill::create([
-            'bill_no' => $validated['bill_no'],
-            'customer_id' => $validated['customer_id'],
-            'shop_name' => $validated['shop_name'] ?? null,
-            'bill_man' => $validated['bill_man'] ?? null,
-            'bill_amount' => $validated['bill_amount'],
-            'discount' => $validated['discount'] ?? 0,
-            'report_date' => $validated['report_date'],
-            'user_id' => $targetUserId,
-        ]);
+        $bill = DB::transaction(function () use ($request, $validated, $targetUserId) {
+            $bill = Bill::create([
+                'bill_no' => $validated['bill_no'],
+                'customer_id' => $validated['customer_id'],
+                'shop_name' => $validated['shop_name'] ?? null,
+                'bill_man' => $validated['bill_man'] ?? null,
+                'bill_amount' => $validated['bill_amount'],
+                'discount' => $validated['discount'] ?? 0,
+                'report_date' => $validated['report_date'],
+                'user_id' => $targetUserId,
+            ]);
 
-        $cashAmount = $validated['payment_amount'] ?? 0;
-        $dueDate = $validated['due_date'] ?? now()->addDays(7)->toDateString();
-        $totalCheckAmount = 0;
-        $totalReceived = 0;
-        $mainBalanceAmount = 0;
+            $cashAmount = $validated['payment_amount'] ?? 0;
+            $dueDate = $validated['due_date'] ?? now()->addDays(7)->toDateString();
+            $totalCheckAmount = 0;
+            $totalReceived = 0;
+            $mainBalanceAmount = 0;
 
-        if ($validated['payment_type'] === 'check' && isset($validated['checks'])) {
-            foreach ($validated['checks'] as $index => $checkData) {
-                $checkPhotoPath = null;
-                if ($request->hasFile("checks.{$index}.check_photo")) {
-                    $checkPhotoPath = $request->file("checks.{$index}.check_photo")->store('cheque', 'public');
+            if ($validated['payment_type'] === 'check' && isset($validated['checks'])) {
+                foreach ($validated['checks'] as $index => $checkData) {
+                    $checkPhotoPath = null;
+                    if ($request->hasFile("checks.{$index}.check_photo")) {
+                        $checkPhotoPath = $request->file("checks.{$index}.check_photo")->store('cheque', 'public');
+                    }
+
+                    Payment::create([
+                        'bill_id' => $bill->id,
+                        'payment_type' => 'check',
+                        'amount' => $checkData['check_amount'],
+                        'details' => $validated['payment_details'] ?? null,
+                        'bank_name' => $checkData['bank_name'],
+                        'check_no' => $checkData['check_no'],
+                        'check_date' => $checkData['check_date'],
+                        'check_reminder_date' => $checkData['check_reminder_date'] ?? null,
+                        'check_amount' => $checkData['check_amount'],
+                        'status' => 'pending',
+                        'check_photo' => $checkPhotoPath,
+                    ]);
+
+                    $totalCheckAmount += $checkData['check_amount'];
+                }
+
+                if ($cashAmount > 0) {
+                    Payment::create([
+                        'bill_id' => $bill->id,
+                        'payment_type' => 'cash',
+                        'amount' => $cashAmount,
+                        'details' => $validated['payment_details'] ?? null,
+                        'status' => 'encashed',
+                    ]);
+                    $totalReceived += $cashAmount;
+                    $mainBalanceAmount += $cashAmount;
+                }
+
+                $totalReceived += $totalCheckAmount;
+            } else {
+                $effectiveAmount = match ($validated['payment_type']) {
+                    'tt' => $validated['tt_amount'] ?? $cashAmount,
+                    'card' => $validated['card_amount'] ?? $cashAmount,
+                    default => $cashAmount,
+                };
+
+                $isPendingPayment = in_array($validated['payment_type'], ['due', 'card']);
+
+                // For card/due types, handle cash (Payment Received) separately so it goes to main balance
+                if ($cashAmount > 0 && in_array($validated['payment_type'], ['card', 'due'])) {
+                    Payment::create([
+                        'bill_id' => $bill->id,
+                        'payment_type' => 'cash',
+                        'amount' => $cashAmount,
+                        'details' => $validated['payment_details'] ?? null,
+                        'status' => 'encashed',
+                    ]);
                 }
 
                 Payment::create([
                     'bill_id' => $bill->id,
-                    'payment_type' => 'check',
-                    'amount' => $checkData['check_amount'],
+                    'payment_type' => $validated['payment_type'],
+                    'amount' => $effectiveAmount,
                     'details' => $validated['payment_details'] ?? null,
-                    'bank_name' => $checkData['bank_name'],
-                    'check_no' => $checkData['check_no'],
-                    'check_date' => $checkData['check_date'],
-                    'check_reminder_date' => $checkData['check_reminder_date'] ?? null,
-                    'check_amount' => $checkData['check_amount'],
+                    'status' => $isPendingPayment ? 'pending' : 'encashed',
+                    'tt_bank_name' => $validated['payment_type'] === 'tt' ? $validated['tt_bank_name'] : null,
+                    'tt_account_no' => $validated['payment_type'] === 'tt' ? $validated['tt_account_no'] : null,
+                    'tt_amount' => $validated['payment_type'] === 'tt' ? $validated['tt_amount'] : null,
+                    'tt_date' => $validated['payment_type'] === 'tt' ? $validated['tt_date'] : null,
+                    'card_reference' => $validated['payment_type'] === 'card' ? $validated['card_reference'] : null,
+                    'card_location' => $validated['payment_type'] === 'card' ? $validated['card_location'] : null,
+                    'card_amount' => $validated['payment_type'] === 'card' ? $validated['card_amount'] : null,
+                    'card_date' => $validated['payment_type'] === 'card' ? $validated['card_date'] : null,
+                    'due_date' => $validated['payment_type'] === 'due' ? $dueDate : null,
+                ]);
+
+                if ($validated['payment_type'] === 'card') {
+                    $totalReceived = $cashAmount + (float) $validated['card_amount'];
+                    $mainBalanceAmount = $cashAmount;
+                } elseif ($validated['payment_type'] === 'due') {
+                    $totalReceived = $cashAmount;
+                    $mainBalanceAmount = $cashAmount;
+                } else {
+                    $totalReceived = $effectiveAmount;
+                    $mainBalanceAmount = $effectiveAmount;
+                }
+            }
+
+            $netAmount = $validated['bill_amount'] - ($validated['discount'] ?? 0);
+
+            if ($mainBalanceAmount > 0) {
+                $lastBal = MainBalance::where('branch_id', $targetUserId)->orderBy('id', 'desc')->value('balance') ?? 0;
+                $customer = Customer::find($validated['customer_id']);
+                $note = 'Bill: ৳' . number_format($netAmount, 2) . ' | Received: ' . ($cashAmount > 0 ? 'Cash: ' . $cashAmount : $validated['payment_type']);
+                if ($totalCheckAmount > 0) {
+                    $note .= ' (Cheques pending: ' . number_format($totalCheckAmount, 2) . ')';
+                }
+                MainBalance::create([
+                    'voucher_no' => VoucherHelper::generateVoucherNo(),
+                    'name' => 'Sales - Bill #' . $bill->bill_no,
+                    'amount' => $mainBalanceAmount,
+                    'balance' => $lastBal + $mainBalanceAmount,
+                    'type' => 'credit',
+                    'invoice_no' => $bill->bill_no,
+                    'party_name' => $customer?->name,
+                    'note' => $note,
+                    'user_id' => $targetUserId,
+                    'branch_id' => $targetUserId,
+                ]);
+            }
+
+            $dueAmount = $netAmount - $totalReceived;
+
+            if ($dueAmount > 0) {
+                Due::create([
+                    'customer_id' => $validated['customer_id'],
+                    'bill_id' => $bill->id,
+                    'amount' => $dueAmount,
+                    'original_amount' => $dueAmount,
+                    'due_date' => $dueDate,
                     'status' => 'pending',
-                    'check_photo' => $checkPhotoPath,
-                ]);
-
-                $totalCheckAmount += $checkData['check_amount'];
-            }
-
-            if ($cashAmount > 0) {
-                Payment::create([
-                    'bill_id' => $bill->id,
-                    'payment_type' => 'cash',
-                    'amount' => $cashAmount,
-                    'details' => $validated['payment_details'] ?? null,
-                    'status' => 'encashed',
-                ]);
-                $totalReceived += $cashAmount;
-                $mainBalanceAmount += $cashAmount;
-            }
-
-            $totalReceived += $totalCheckAmount;
-        } else {
-            $effectiveAmount = match ($validated['payment_type']) {
-                'tt' => $validated['tt_amount'] ?? $cashAmount,
-                'card' => $validated['card_amount'] ?? $cashAmount,
-                default => $cashAmount,
-            };
-
-            $isPendingPayment = in_array($validated['payment_type'], ['due', 'card']);
-
-            // For card/due types, handle cash (Payment Received) separately so it goes to main balance
-            if ($cashAmount > 0 && in_array($validated['payment_type'], ['card', 'due'])) {
-                Payment::create([
-                    'bill_id' => $bill->id,
-                    'payment_type' => 'cash',
-                    'amount' => $cashAmount,
-                    'details' => $validated['payment_details'] ?? null,
-                    'status' => 'encashed',
+                    'created_by' => Auth::id(),
                 ]);
             }
 
-            Payment::create([
-                'bill_id' => $bill->id,
-                'payment_type' => $validated['payment_type'],
-                'amount' => $effectiveAmount,
-                'details' => $validated['payment_details'] ?? null,
-                'status' => $isPendingPayment ? 'pending' : 'encashed',
-                'tt_bank_name' => $validated['payment_type'] === 'tt' ? $validated['tt_bank_name'] : null,
-                'tt_account_no' => $validated['payment_type'] === 'tt' ? $validated['tt_account_no'] : null,
-                'tt_amount' => $validated['payment_type'] === 'tt' ? $validated['tt_amount'] : null,
-                'tt_date' => $validated['payment_type'] === 'tt' ? $validated['tt_date'] : null,
-                'card_reference' => $validated['payment_type'] === 'card' ? $validated['card_reference'] : null,
-                'card_location' => $validated['payment_type'] === 'card' ? $validated['card_location'] : null,
-                'card_amount' => $validated['payment_type'] === 'card' ? $validated['card_amount'] : null,
-                'card_date' => $validated['payment_type'] === 'card' ? $validated['card_date'] : null,
-                'due_date' => $validated['payment_type'] === 'due' ? $dueDate : null,
-            ]);
-
-            if ($validated['payment_type'] === 'card') {
-                $totalReceived = $cashAmount + (float) $validated['card_amount'];
-                $mainBalanceAmount = $cashAmount;
-            } elseif ($validated['payment_type'] === 'due') {
-                $totalReceived = $cashAmount;
-                $mainBalanceAmount = $cashAmount;
-            } else {
-                $totalReceived = $effectiveAmount;
-                $mainBalanceAmount = $effectiveAmount;
-            }
-        }
-
-        $netAmount = $validated['bill_amount'] - ($validated['discount'] ?? 0);
-
-        if ($mainBalanceAmount > 0) {
-            $lastBal = MainBalance::where('branch_id', $targetUserId)->orderBy('id', 'desc')->value('balance') ?? 0;
-            $customer = Customer::find($validated['customer_id']);
-            $note = 'Bill: ৳' . number_format($netAmount, 2) . ' | Received: ' . ($cashAmount > 0 ? 'Cash: ' . $cashAmount : $validated['payment_type']);
-            if ($totalCheckAmount > 0) {
-                $note .= ' (Cheques pending: ' . number_format($totalCheckAmount, 2) . ')';
-            }
-            MainBalance::create([
-                'voucher_no' => VoucherHelper::generateVoucherNo(),
-                'name' => 'Sales - Bill #' . $bill->bill_no,
-                'amount' => $mainBalanceAmount,
-                'balance' => $lastBal + $mainBalanceAmount,
-                'type' => 'credit',
-                'invoice_no' => $bill->bill_no,
-                'party_name' => $customer?->name,
-                'note' => $note,
-                'user_id' => $targetUserId,
-                'branch_id' => $targetUserId,
-            ]);
-        }
-
-        $dueAmount = $netAmount - $totalReceived;
-
-        if ($dueAmount > 0) {
-            Due::create([
-                'customer_id' => $validated['customer_id'],
-                'bill_id' => $bill->id,
-                'amount' => $dueAmount,
-                'original_amount' => $dueAmount,
-                'due_date' => $dueDate,
-                'status' => 'pending',
-                'created_by' => Auth::id(),
-            ]);
-        }
+            return $bill;
+        });
 
         // Return JSON for AJAX requests, redirect for standard form submission
         if ($request->expectsJson() || $request->wantsJson()) {

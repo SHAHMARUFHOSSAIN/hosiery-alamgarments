@@ -14,7 +14,7 @@ class VoucherHelper
         $month = now()->format('m');
 
         $last = MainBalance::where('voucher_no', 'like', "{$prefix}-{$year}{$month}-%")
-            ->orderBy('voucher_no', 'desc')
+            ->orderByRaw('LENGTH(voucher_no) DESC, voucher_no DESC')
             ->value('voucher_no');
 
         if ($last) {
@@ -24,6 +24,12 @@ class VoucherHelper
             $seq = 1;
         }
 
-        return sprintf('%s-%s%s-%04d', $prefix, $year, $month, $seq);
+        $candidate = sprintf('%s-%s%s-%04d', $prefix, $year, $month, $seq);
+        while (MainBalance::where('voucher_no', $candidate)->exists()) {
+            $seq++;
+            $candidate = sprintf('%s-%s%s-%04d', $prefix, $year, $month, $seq);
+        }
+
+        return $candidate;
     }
 }

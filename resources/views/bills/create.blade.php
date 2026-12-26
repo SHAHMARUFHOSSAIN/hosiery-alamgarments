@@ -875,10 +875,25 @@
                 credentials: 'same-origin'
             })
             .then(function(response) {
-                if (response.ok) {
-                    return response.json();
-                }
-                throw new Error('Response status: ' + response.status);
+                return response.text().then(function(text) {
+                    var parsed = null;
+                    try { parsed = text ? JSON.parse(text) : {}; } catch (err) {}
+                    if (response.ok && parsed) {
+                        return parsed;
+                    }
+                    var msg = 'Response status: ' + response.status;
+                    if (parsed) {
+                        if (parsed.errors) {
+                            var firstKey = Object.keys(parsed.errors)[0];
+                            if (firstKey && parsed.errors[firstKey].length > 0) {
+                                msg = parsed.errors[firstKey][0];
+                            }
+                        } else if (parsed.message) {
+                            msg = parsed.message;
+                        }
+                    }
+                    throw new Error(msg);
+                });
             })
             .then(function(data) {
                 if (data.success) {
