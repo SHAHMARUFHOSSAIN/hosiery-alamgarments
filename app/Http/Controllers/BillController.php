@@ -17,6 +17,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
@@ -301,8 +302,7 @@ class BillController extends Controller
                 if ($totalCheckAmount > 0) {
                     $note .= ' (Cheques pending: ' . number_format($totalCheckAmount, 2) . ')';
                 }
-                MainBalance::create([
-                    'voucher_no' => VoucherHelper::generateVoucherNo(),
+                VoucherHelper::createMainBalance([
                     'name' => 'Sales - Bill #' . $bill->bill_no,
                     'amount' => $mainBalanceAmount,
                     'balance' => $lastBal + $mainBalanceAmount,
@@ -844,58 +844,149 @@ class BillController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $deletedByBranch = [];
-
-        // 1. Delete the Sales MainBalance entry
-        $saleEntry = MainBalance::where('invoice_no', $bill->bill_no)
-            ->where('name', 'like', 'Sales - Bill #%')
-            ->first();
-
-        if ($saleEntry) {
-            $bid = $saleEntry->branch_id;
-            $deletedByBranch[$bid]['total'] = ($deletedByBranch[$bid]['total'] ?? 0) + $saleEntry->amount;
-            $deletedByBranch[$bid]['min_id'] = min($deletedByBranch[$bid]['min_id'] ?? PHP_INT_MAX, $saleEntry->id);
-            $saleEntry->delete();
-        }
-
-        // 2. Delete Cheque Encashed entries
-        $chequeEntries = MainBalance::where('name', 'like', 'Cheque Encashed - Bill #' . $bill->bill_no . '%')->get();
-
-        foreach ($chequeEntries as $ce) {
-            $bid = $ce->branch_id;
-            $deletedByBranch[$bid]['total'] = ($deletedByBranch[$bid]['total'] ?? 0) + $ce->amount;
-            $deletedByBranch[$bid]['min_id'] = min($deletedByBranch[$bid]['min_id'] ?? PHP_INT_MAX, $ce->id);
-            $ce->delete();
-        }
-
-        // 3. Delete Due Payment/Due Collection entries linked to this bill
-        $dueEntries = MainBalance::where(function ($q) use ($bill) {
-            $q->where('note', 'like', '%Bill: ' . $bill->bill_no . '%')
-              ->orWhere('note', 'like', '%(Bill: ' . $bill->bill_no . ')%');
-        })->get();
-
-        foreach ($dueEntries as $de) {
-            $bid = $de->branch_id;
-            $deletedByBranch[$bid]['total'] = ($deletedByBranch[$bid]['total'] ?? 0) + $de->amount;
-            $deletedByBranch[$bid]['min_id'] = min($deletedByBranch[$bid]['min_id'] ?? PHP_INT_MAX, $de->id);
-            $de->delete();
-        }
-
-        // Recalculate running balances for affected branches
-        foreach ($deletedByBranch as $bid => $data) {
-            if ($data['min_id'] !== PHP_INT_MAX && abs($data['total']) > 0.001) {
-                MainBalance::where('branch_id', $bid)
-                    ->where('id', '>', $data['min_id'])
-                    ->decrement('balance', $data['total']);
-            }
-        }
-
-        // Delete the bill (cascades to payments, dues, check_encashments, due_payments)
-        $bill->delete();
+        $this->deleteBillsCollection(collect([$bill]));
 
         $page = request('page', 1);
 
         return redirect()->route('bills.index', ['page' => $page])
             ->with('success', 'Bill deleted permanently with all associated entries.');
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        abort_unless(Auth::user()->isAdmin(), 403, 'Unauthorized action.');
+
+        $validated = $request->validate([
+            'bill_ids' => 'required|array|min:1',
+            'bill_ids.*' => 'integer|exists:bills,id',
+        ]);
+
+        $bills = Bill::whereIn('id', $validated['bill_ids'])->get();
+        $deleted = $this->deleteBillsCollection($bills);
+
+        $redirectParams = array_filter($request->only(['page', 'search', 'user_id', 'date_from', 'date_to', 'bill_man']));
+
+        return redirect()->route('bills.index', $redirectParams)
+            ->with('success', "{$deleted} bill(s) deleted permanently with all associated entries.");
+    }
+
+    public function destroyByDate(Request $request): RedirectResponse
+    {
+        abort_unless(Auth::user()->isAdmin(), 403, 'Unauthorized action.');
+
+        $validated = $request->validate([
+            'delete_date' => 'required|date',
+            'date_field' => 'nullable|in:report_date,created_at',
+            'user_id' => 'nullable|exists:users,id',
+            'confirm_delete' => 'accepted',
+        ], [
+            'confirm_delete.accepted' => 'Please confirm before deleting all bills for the selected date.',
+        ]);
+
+        $date = $validated['delete_date'];
+        $dateField = $validated['date_field'] ?? 'report_date';
+
+        $query = Bill::query();
+        if (!empty($validated['user_id'])) {
+            $query->where('user_id', $validated['user_id']);
+        }
+
+        if ($dateField === 'created_at') {
+            $query->whereDate('created_at', $date);
+        } else {
+            $query->where(function ($q) use ($date) {
+                $q->whereDate('report_date', $date)
+                  ->orWhere(function ($q2) use ($date) {
+                      $q2->whereNull('report_date')->whereDate('created_at', $date);
+                  });
+            });
+        }
+
+        $bills = $query->get();
+
+        if ($bills->isEmpty()) {
+            return back()->with('error', "No bills found for {$date}.");
+        }
+
+        $deleted = $this->deleteBillsCollection($bills);
+
+        return redirect()->route('bills.index')
+            ->with('success', "{$deleted} bill(s) for {$date} deleted permanently with all associated entries.");
+    }
+
+    private function deleteBillsCollection(Collection $bills): int
+    {
+        if ($bills->isEmpty()) {
+            return 0;
+        }
+
+        @set_time_limit(300);
+
+        return DB::transaction(function () use ($bills) {
+            $affectedBranches = [];
+            $billIds = $bills->pluck('id')->all();
+
+            foreach ($bills as $bill) {
+                $branchId = (int) $bill->user_id;
+                $billNo = (string) $bill->bill_no;
+
+                $matchedEntries = MainBalance::query()
+                    ->where('branch_id', $branchId)
+                    ->where(function ($q) use ($billNo) {
+                        $q->where(function ($sq) use ($billNo) {
+                            $sq->where('invoice_no', $billNo)
+                               ->where('name', 'Sales - Bill #' . $billNo);
+                        })->orWhere(function ($cq) use ($billNo) {
+                            $cq->where('name', 'Cheque Encashed - Bill #' . $billNo)
+                               ->orWhere('name', 'like', 'Cheque Encashed - Bill #' . $billNo . ' (%');
+                        })->orWhere(function ($dq) use ($billNo) {
+                            $dq->where('note', 'like', '%(Bill: ' . $billNo . ')%')
+                               ->orWhere('note', 'like', 'Bill: ' . $billNo . ' |%')
+                               ->orWhere('note', 'like', '%| Bill: ' . $billNo . ' |%')
+                               ->orWhere('note', 'like', '%| Bill: ' . $billNo);
+                        });
+                    })
+                    ->get(['id', 'branch_id']);
+
+                foreach ($matchedEntries as $entry) {
+                    $bid = (int) $entry->branch_id;
+                    $affectedBranches[$bid] = min($affectedBranches[$bid] ?? PHP_INT_MAX, $entry->id);
+                    $entry->delete();
+                }
+            }
+
+            foreach ($affectedBranches as $bid => $minDeletedId) {
+                if ($minDeletedId === PHP_INT_MAX) {
+                    continue;
+                }
+
+                $runningBalance = (float) (MainBalance::where('branch_id', $bid)
+                    ->where('id', '<', $minDeletedId)
+                    ->orderBy('id', 'desc')
+                    ->value('balance') ?? 0);
+
+                MainBalance::where('branch_id', $bid)
+                    ->where('id', '>', $minDeletedId)
+                    ->orderBy('id')
+                    ->chunkById(500, function ($rows) use (&$runningBalance) {
+                        foreach ($rows as $row) {
+                            $runningBalance += $row->type === 'credit'
+                                ? (float) $row->amount
+                                : -(float) $row->amount;
+
+                            if (abs((float) $row->balance - $runningBalance) > 0.001) {
+                                $row->update(['balance' => $runningBalance]);
+                            }
+                        }
+                    });
+            }
+
+            $deletedCount = 0;
+            foreach (array_chunk($billIds, 200) as $chunk) {
+                $deletedCount += Bill::whereIn('id', $chunk)->delete();
+            }
+
+            return $deletedCount;
+        });
     }
 }

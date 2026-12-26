@@ -143,6 +143,8 @@ Route::middleware('auth')->group(function () {
         ->name('cheque.show');
 
     Route::middleware(['admin'])->group(function () {
+        Route::delete('/admin/bills/bulk-destroy', [BillController::class, 'bulkDestroy'])->name('bills.bulk-destroy');
+        Route::delete('/admin/bills/destroy-by-date', [BillController::class, 'destroyByDate'])->name('bills.destroy-by-date');
         Route::get('/today-report', [TodayReportController::class, 'index'])->name('admin.today-report');
         Route::get('/today-report/users/{user}/bills', [TodayReportController::class, 'userBills'])->name('admin.today-report.user-bills');
 

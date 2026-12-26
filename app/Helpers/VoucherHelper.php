@@ -4,9 +4,27 @@ namespace App\Helpers;
 
 use App\Models\MainBalance;
 use App\Models\Setting;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 class VoucherHelper
 {
+    public static function createMainBalance(array $attributes, int $maxAttempts = 5): MainBalance
+    {
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $attributes['voucher_no'] = static::generateVoucherNo();
+
+            try {
+                return MainBalance::create($attributes);
+            } catch (UniqueConstraintViolationException $e) {
+                if ($attempt === $maxAttempts) {
+                    throw $e;
+                }
+            }
+        }
+
+        throw new \RuntimeException('Failed to generate a unique voucher number.');
+    }
+
     public static function generateVoucherNo(): string
     {
         $prefix = Setting::get('voucher_prefix', 'V');

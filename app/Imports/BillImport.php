@@ -207,8 +207,7 @@ class BillImport
 
         if ($mainBalanceAmount > 0) {
             $lastBal = MainBalance::where('branch_id', $userId)->orderBy('id', 'desc')->value('balance') ?? 0;
-            MainBalance::create([
-                'voucher_no' => VoucherHelper::generateVoucherNo(),
+            VoucherHelper::createMainBalance([
                 'name' => 'Sales - Bill #' . $bill->bill_no,
                 'amount' => $mainBalanceAmount,
                 'balance' => $lastBal + $mainBalanceAmount,
